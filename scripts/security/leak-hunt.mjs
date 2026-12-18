@@ -50,6 +50,7 @@ const PATTERNS = [
 const ALLOW = [
   ["internal-url", /^(scripts|docs|templates)\//, "local dev tooling and docs refer to the local server"],
   ["internal-url", /^\.env\.example$|^README\.md$/, "documents the local dev URL"],
+  ["internal-url", /^public\/sitemap\.xml$/, "generated sitemap uses NEXT_PUBLIC_SITE_URL as its base — localhost only in a dev build, the real domain in production"],
   ["internal-url", /^packages\/secure-vibe-runtime\/src\//, "runtime docs and dev-only origin checks"],
   ["internal-url", /^\.next\/server\//, "Next.js server runtime internals (dev-only fallbacks)"],
   ["internal-url", /^\.next\/static\//, "framework client code (dev overlay / HMR strings), not app config"],

@@ -23,17 +23,14 @@ const ATTACK_SURFACE: FooterLink[] = [
   { label: "All Products", href: "/" },
   { label: "Contact Support", href: "/support" },
   { label: "AI Assistant", href: "/support/ai-assistant" },
-  { label: "News", href: "/news" },
   { label: "Live Stream", href: "/live" },
   { label: "Partner API", href: "/partners" },
   { label: "Admin", href: "/admin" },
 ];
 
-const PROGRESS: FooterLink[] = [
+const SECURITY: FooterLink[] = [
+  { label: "Security Scorecard", href: "/security/scorecard" },
   { label: "Roadmap", href: DOCS_ROADMAP_URL, external: true },
-  { label: "Flags", href: "/flags" },
-  { label: "Player Dashboard", href: "/player-dashboard" },
-  { label: "Hall of Fame", href: "/hall-of-fame" },
 ];
 
 const COMMUNITY: FooterLink[] = [
@@ -149,7 +146,7 @@ export default function Footer() {
           </div>
 
           <FooterColumn title="Attack surface" links={ATTACK_SURFACE} />
-          <FooterColumn title="Your progress" links={PROGRESS} />
+          <FooterColumn title="Security" links={SECURITY} />
           <FooterColumn title="Learn & community" links={COMMUNITY} />
         </div>
 
