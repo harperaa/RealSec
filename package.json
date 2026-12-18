@@ -25,7 +25,8 @@
     "test": "node --test scripts/*.test.mjs",
     "build:runtime": "tsc -p packages/secure-vibe-runtime/tsconfig.json",
     "seed:demo": "doppler run -- node scripts/realsec/seed-demo-users.mjs",
-    "parity": "doppler run -- node scripts/parity/run.mjs"
+    "parity": "doppler run -- node scripts/parity/run.mjs",
+    "test:attacks": "node --import ./scripts/attacks/register.mjs --test --test-timeout=120000 --test-concurrency=1 scripts/attacks/*.test.mjs"
   },
   "dependencies": {
     "@clerk/backend": "^3.30.0",

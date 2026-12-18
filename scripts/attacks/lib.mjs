@@ -13,6 +13,7 @@
  *    need CLERK_SECRET_KEY (a development `sk_test_` key) and skip without it.
  */
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -32,6 +33,11 @@ export const FLAG_PATTERN = /OSS\{/;
 /** Read a repo file as text (for static checks). */
 export function readRepoFile(rel) {
   return fs.readFileSync(path.join(ROOT, rel), "utf8");
+}
+
+/** A repo source file with block and line comments removed (for code-only scans). */
+export function readRepoCode(rel) {
+  return readRepoFile(rel).replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
 }
 
 export function repoFileExists(rel) {
@@ -169,11 +175,21 @@ export async function clerkSkip() {
 }
 
 /** fetch against local RealSec with a timeout and no automatic redirects. */
+// node:test runs each file in its own process. Each process presents its own
+// TEST-NET-2 address so one file's requests don't spend another file's
+// per-IP rate-limit budget, and auth checks answer 401/403 rather than 429.
+// This works only on a local server with no proxy in front (the runtime
+// trusts the rightmost X-Forwarded-For entry); on Vercel the header is ignored.
+const CLIENT_IP = `198.51.100.${1 + crypto.randomInt(254)}`;
+
 export function http(pathname, init = {}) {
+  const headers = new Headers(init.headers);
+  if (!headers.has("x-forwarded-for")) headers.set("x-forwarded-for", CLIENT_IP);
   return fetch(`${BASE_URL}${pathname}`, {
     redirect: "manual",
     signal: AbortSignal.timeout(30_000),
     ...init,
+    headers,
   });
 }
 
