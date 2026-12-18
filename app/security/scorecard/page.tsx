@@ -41,6 +41,7 @@ type Cell = {
   curl: string;
   output: string;
   shot: string;
+  uiView: boolean;
 };
 
 function hasCells(c: Challenge): boolean {
@@ -90,12 +91,18 @@ function CellCard({ cell, n }: { cell: Cell; n: number }) {
         // eslint-disable-next-line @next/next/no-img-element -- static same-origin evidence JPEG, no optimization needed
         <img
           src={cell.shot}
-          alt={`${cell.site} ${cell.role} — challenge #${n}`}
+          alt={`${cell.site} ${cell.role} — the app UI for challenge #${n}`}
           loading="lazy"
           decoding="async"
           className={`mt-2 w-full rounded border ${oss ? "border-red-500/20" : "border-emerald-500/20"}`}
         />
-      ) : null}
+      ) : (
+        // A screenshot appears ONLY when it is of the real application UI the
+        // actor sees. This cell's effect is at the API/header/crypto level with
+        // nothing rendered in the product, so there is no UI view — the curl and
+        // response above are the evidence, never a picture of that response.
+        <p className="mt-2 text-[10px] text-slate-500 italic">No UI view — API-level only.</p>
+      )}
     </div>
   );
 }

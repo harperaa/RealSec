@@ -64,9 +64,11 @@ test("scorecard data covers all 38 challenges with required fields", () => {
     assert.match(c.cwe, /^CWE-\d+$/, `#${c.n} cwe must look like CWE-123`);
     if (c.cells && c.cells.length > 0) {
       for (const cell of c.cells) {
-        for (const f of ["slot", "site", "role", "verdict", "curl", "output", "shot"]) {
+        // `shot` is intentionally optional now — only UI cells carry one.
+        for (const f of ["slot", "site", "role", "verdict", "curl", "output"]) {
           assert.ok(cell[f] !== undefined && cell[f] !== "", `#${c.n} ${cell.slot} missing ${f}`);
         }
+        assert.equal(typeof cell.uiView, "boolean", `#${c.n} ${cell.slot} missing uiView flag`);
         assert.ok(["OopsSec", "RealSec"].includes(cell.site), `#${c.n} ${cell.slot} bad site`);
       }
     } else {
@@ -168,6 +170,17 @@ test("page renders curl/response/proof as text children and uses no raw HTML inj
   assert.ok(/\{text\}/.test(pageSrc), "CodeBlock renders its text as a child");
 });
 
+test("the page shows an image only for a UI cell, else the 'No UI view — API-level only' label", () => {
+  // The <img> is gated on cell.shot, and the fallback is the API-level label —
+  // never a screenshot of the response. (curl + response stay as text blocks.)
+  assert.ok(/cell\.shot \? \(/.test(pageSrc), "image is gated on cell.shot");
+  assert.ok(/No UI view — API-level only\./.test(pageSrc), "page shows the API-level-only label when there is no UI shot");
+  const rendered = renderToStaticMarkup(
+    React.createElement("p", { className: "italic" }, "No UI view — API-level only."),
+  );
+  assert.ok(rendered.includes("No UI view"), "label renders as inert text");
+});
+
 test("no OSS{ / credential / token / cookie / local path in the data — curl AND response", () => {
   const forbidden = [
     [/OSS\{/, "OSS{ flag"],
@@ -216,12 +229,36 @@ test("no OSS{ / credential / token / cookie / local path in the data — curl AN
   }
 });
 
-test("every cell's screenshot is committed under public/security/scorecard", () => {
+test("a cell carries an image ONLY when it is a real application-UI screenshot; API-level cells have none", () => {
   assert.ok(allCells.length >= 100, `expected a rich matrix, got ${allCells.length} cells`);
   for (const cell of allCells) {
-    assert.ok(cell.shot.startsWith("/security/scorecard/"), `bad shot path ${cell.shot}`);
-    assert.ok(fs.existsSync(path.join(ROOT, "public", cell.shot)), `missing committed image ${cell.shot}`);
+    const isRendered = /^Rendered page\b/.test(cell.output);
+    if (cell.shot) {
+      // Owner rule: an image is only ever a screenshot of the live app UI the
+      // actor sees — marked by a "Rendered page …" output and flagged uiView.
+      assert.equal(cell.uiView, true, `${cell.slot} has a shot but is not flagged uiView`);
+      assert.ok(isRendered, `${cell.slot} has a shot but its output is not a rendered app page: ${cell.output.slice(0, 40)}`);
+      assert.ok(cell.shot.startsWith("/security/scorecard/"), `bad shot path ${cell.shot}`);
+      assert.ok(fs.existsSync(path.join(ROOT, "public", cell.shot)), `missing committed image ${cell.shot}`);
+    } else {
+      // No screenshot of a curl command, terminal output or a response body.
+      assert.equal(cell.uiView, false, `${cell.slot} has no shot but is flagged uiView`);
+      assert.ok(!isRendered, `${cell.slot} claims a rendered page but carries no shot`);
+    }
   }
+});
+
+test("no committed scorecard image is orphaned — every .jpg is a referenced UI/SIEM shot", () => {
+  const referenced = new Set();
+  for (const cell of allCells) if (cell.shot) referenced.add(path.basename(cell.shot));
+  for (const c of data.challenges) if (c.siem && c.siem.shot) referenced.add(path.basename(c.siem.shot));
+  const onDisk = fs.existsSync(SHOTS_DIR) ? fs.readdirSync(SHOTS_DIR).filter((f) => f.endsWith(".jpg")) : [];
+  for (const f of onDisk) assert.ok(referenced.has(f), `orphaned committed image (not referenced by any UI cell or SIEM panel): ${f}`);
+  // Exactly the UI cell shots (5: the rendered-page cells) plus the single SIEM
+  // admin-dashboard shot remain; the 99 curl/response panels were removed.
+  const uiShots = allCells.filter((c) => c.shot).length;
+  assert.equal(uiShots, 5, `expected exactly 5 application-UI cell shots, got ${uiShots}`);
+  assert.equal(onDisk.length, referenced.size, "committed images and referenced shots must match 1:1");
 });
 
 test("committed scorecard images carry no flag — bytes, and OCR when tesseract is available", () => {

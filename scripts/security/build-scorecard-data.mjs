@@ -635,6 +635,15 @@ function cleanCell(c, where) {
     assertClean(r, `${where} ${k}`);
     out[k] = r;
   }
+  // Screenshot policy (owner rule): a cell carries an image ONLY when it is a
+  // real screenshot of the application UI — a page the actor actually sees in
+  // the product. The capture pipeline marks those with a "Rendered page …"
+  // output (it navigated the live app and shot the page). Every other cell was
+  // a synthetic curl/response panel (a picture of text already shown as text in
+  // the code blocks) — those are dropped here: the curl + response stay as
+  // text, no image, and the page labels the cell "No UI view — API-level only".
+  out.uiView = /^Rendered page\b/.test(out.output) && out.shot !== "";
+  if (!out.uiView) out.shot = "";
   return out;
 }
 
