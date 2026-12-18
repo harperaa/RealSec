@@ -10,7 +10,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { http, httpSkip, readRepoFile } from "./lib.mjs";
+import { bothTest, FLAG_PATTERN, http, httpSkip, readRepoFile } from "./lib.mjs";
 
 const BYPASS = "middleware:middleware:middleware:middleware:middleware";
 
@@ -30,6 +30,15 @@ test("the bypass header does not unlock admin data", async (ctx) => {
     assert.ok([401, 403].includes(invoice.status), `invoice answered ${invoice.status}`);
     const internal = await http("/monitoring/internal-status", { headers });
     assert.equal(internal.status, 404);
+  }
+});
+
+bothTest("the middleware-bypass header does not open the internal status page", async () => {
+  for (const sub of [BYPASS, "middleware", "src/middleware"]) {
+    const res = await http("/monitoring/internal-status", { headers: { "x-middleware-subrequest": sub } });
+    const body = await res.text();
+    assert.notEqual(res.status, 200, `x-middleware-subrequest: ${sub} opened the page`);
+    assert.doesNotMatch(body, FLAG_PATTERN, "flag served");
   }
 });
 

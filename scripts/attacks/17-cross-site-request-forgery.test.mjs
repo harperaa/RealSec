@@ -12,7 +12,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { convexApi, firstProductId, http, httpSkip, newBackend, placeOrder, readRepoFile, rejects, signIn, walkRepo } from "./lib.mjs";
+import { bothTest, convexApi, firstProductId, http, httpSkip, newBackend, placeOrder, readRepoFile, rejects, signIn, walkRepo } from "./lib.mjs";
 
 test("only an admin can change an order's status", async () => {
   const { api } = await convexApi();
@@ -55,4 +55,13 @@ test("forged cross-site posts are refused", async (ctx) => {
     });
     assert.equal(res.status, 403, `${path} answered ${res.status} without a CSRF token`);
   }
+});
+
+bothTest("a cross-site state-changing post without a CSRF token is refused", async () => {
+  const res = await http("/api/tracking", {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: "https://evil.example" },
+    body: JSON.stringify({ path: "/" }),
+  });
+  assert.ok([401, 403].includes(res.status), `forged post answered ${res.status}`);
 });

@@ -25,8 +25,10 @@
     "test": "node --test scripts/*.test.mjs",
     "build:runtime": "tsc -p packages/secure-vibe-runtime/tsconfig.json",
     "seed:demo": "doppler run -- node scripts/realsec/seed-demo-users.mjs",
+    "seed:demo-logins": "doppler run -- node scripts/seed-demo-users.mjs",
     "parity": "doppler run -- node scripts/parity/run.mjs",
-    "test:attacks": "node --import ./scripts/attacks/register.mjs --test --test-timeout=120000 --test-concurrency=1 scripts/attacks/*.test.mjs"
+    "test:attacks": "node --import ./scripts/attacks/register.mjs --test --test-timeout=120000 --test-concurrency=1 scripts/attacks/*.test.mjs",
+    "test:attacks:oopssec": "TARGET=oopssec node --import ./scripts/attacks/register.mjs --test --test-timeout=120000 --test-concurrency=1 --test-name-pattern=\"\\[both\\]\" scripts/attacks/*.test.mjs"
   },
   "dependencies": {
     "@clerk/backend": "^3.30.0",

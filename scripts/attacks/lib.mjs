@@ -1,32 +1,48 @@
 /**
  * Shared helpers for the RealSec attack suite (scripts/attacks/*.test.mjs).
  *
- * DEFENSIVE ONLY. Every test sends an OopsSec challenge's attack input to
- * RealSec (never to OopsSec) and asserts that a control blocks it.
+ * DEFENSIVE ONLY. Each test sends an OopsSec challenge's input and asserts
+ * that a control blocks it.
  *
- * Two levels:
+ * Three kinds of test:
  *  - Convex level: the real Convex functions run in-memory through
- *    `convex-test` (no deployment, no secrets). Always runs, in CI too.
- *  - HTTP level: requests to a running local RealSec (BASE_URL, default
- *    http://localhost:3210). Skipped, with the reason printed, when the
- *    server is not reachable. Tests that need a signed-in Clerk session also
- *    need CLERK_SECRET_KEY (a development `sk_test_` key) and skip without it.
+ *    `convex-test` (no deployment, no secrets). RealSec only; runs in CI.
+ *  - Static: checks on RealSec's own source. RealSec only.
+ *  - HTTP level: requests to a running local server. `httpSkip` tests are
+ *    RealSec-only. `bothTest` tests ("[both]" in the name) send the same
+ *    request and make the same assertion against either site:
+ *      TARGET=realsec  (default) TARGET_URL defaults to http://localhost:3210
+ *      TARGET=oopssec  the LOCAL OopsSec reference copy (an intentionally
+ *                      vulnerable training app), default http://localhost:3211
+ *    OopsSec is expected to FAIL the [both] assertions and RealSec to PASS.
+ *    `npm run test:attacks:oopssec` runs only the [both] tests. CI runs the
+ *    RealSec target only; OopsSec never runs in CI.
+ * Both targets must be localhost. HTTP tests skip, with the reason printed,
+ * when the server is not reachable. Tests that need a signed-in Clerk session
+ * also need CLERK_SECRET_KEY (a development `sk_test_` key).
  */
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { convexTest } from "convex-test";
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-export const BASE_URL = (process.env.BASE_URL ?? "http://localhost:3210").replace(/\/$/, "");
+export const TARGET = (process.env.TARGET ?? "realsec").toLowerCase();
+const DEFAULT_URLS = { realsec: "http://localhost:3210", oopssec: "http://localhost:3211" };
+if (!(TARGET in DEFAULT_URLS)) throw new Error(`TARGET must be realsec or oopssec (got ${TARGET}).`);
+export const IS_OOPSSEC = TARGET === "oopssec";
+export const TARGET_URL = (process.env.TARGET_URL ?? process.env.BASE_URL ?? DEFAULT_URLS[TARGET]).replace(/\/$/, "");
+/** Kept for older call sites: the URL every HTTP helper uses. */
+export const BASE_URL = TARGET_URL;
 export const FLAG_PATTERN = /OSS\{/;
 
 {
-  const host = new URL(BASE_URL).hostname;
+  const host = new URL(TARGET_URL).hostname;
   if (host !== "localhost" && host !== "127.0.0.1") {
-    throw new Error(`The attack suite only targets a local RealSec (got ${BASE_URL}).`);
+    throw new Error(`The attack suite only targets localhost (got ${TARGET_URL}).`);
   }
 }
 
@@ -156,15 +172,35 @@ function escapeRegExp(s) {
 
 let serverCheck;
 
-/** Reason to skip HTTP tests, or `false` when local RealSec answers. */
-export async function httpSkip() {
-  serverCheck ??= fetch(`${BASE_URL}/`, { signal: AbortSignal.timeout(15_000), redirect: "manual" })
-    .then((r) => (r.status < 500 ? false : `RealSec at ${BASE_URL} answered ${r.status}`))
-    .catch(() => `RealSec is not running at ${BASE_URL} (start it with npm run dev:doppler)`);
+/** Reason to skip a [both] test, or `false` when the target server answers. */
+export async function targetSkip() {
+  const name = IS_OOPSSEC ? "OopsSec" : "RealSec";
+  serverCheck ??= fetch(`${TARGET_URL}/`, { signal: AbortSignal.timeout(15_000), redirect: "manual" })
+    .then((r) => (r.status < 500 ? false : `${name} at ${TARGET_URL} answered ${r.status}`))
+    .catch(() => `${name} is not running at ${TARGET_URL}`);
   const reason = await serverCheck;
   // CI sets this when it started a server: a dead server must fail, not skip.
   if (reason && process.env.ATTACKS_REQUIRE_HTTP === "1") throw new Error(`HTTP tests required but ${reason}`);
   return reason;
+}
+
+/** Reason to skip a RealSec-only HTTP test, or `false` when local RealSec answers. */
+export async function httpSkip() {
+  if (IS_OOPSSEC) return "RealSec-only HTTP test (TARGET=oopssec)";
+  return targetSkip();
+}
+
+/**
+ * A two-site test: the same request and the same assertion on the response,
+ * against TARGET_URL. The assertion states that the control holds, so the
+ * vulnerable OopsSec copy fails it and RealSec passes it.
+ */
+export function bothTest(name, fn) {
+  test(`[both] ${name}`, async (t) => {
+    const reason = await targetSkip();
+    if (reason) return t.skip(reason);
+    await fn(t);
+  });
 }
 
 /** Reason to skip tests that need a Clerk session, or `false`. */
@@ -177,7 +213,7 @@ export async function clerkSkip() {
   return false;
 }
 
-/** fetch against local RealSec with a timeout and no automatic redirects. */
+/** fetch against the local target with a timeout and no automatic redirects. */
 // node:test runs each file in its own process. Each process presents its own
 // TEST-NET-2 address so one file's requests don't spend another file's
 // per-IP rate-limit budget, and auth checks answer 401/403 rather than 429.

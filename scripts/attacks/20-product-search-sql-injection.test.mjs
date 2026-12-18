@@ -10,7 +10,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assertNoLeak, convexApi, newBackend, signIn } from "./lib.mjs";
+import { assertNoLeak, bothTest, convexApi, http, newBackend, signIn } from "./lib.mjs";
 
 test("UNION and boolean payloads match nothing and leak nothing", async () => {
   const { api } = await convexApi();
@@ -35,4 +35,16 @@ test("results contain only public product fields", async () => {
   const text = JSON.stringify(products);
   assertNoLeak(text);
   assert.doesNotMatch(text, /@|password|externalId|email/i);
+});
+
+bothTest("a search term cannot inject SQL into the product query", async () => {
+  // A UNION of literals only: it proves injection without reading any table.
+  const marker = "INJECTED-ROW-7f3a";
+  const union = `zzqq' UNION SELECT 'inj','${marker}','x',0,'' --`;
+  const res = await http(`/api/products/search?q=${encodeURIComponent(union)}`);
+  const body = await res.text();
+  // `"marker"` only matches a returned field value, never an echo of the term ('marker').
+  assert.doesNotMatch(body, new RegExp(`"${marker}"`), "the injected UNION row came back");
+  const quote = await http(`/api/products/search?q=${encodeURIComponent("a'b")}`);
+  assert.doesNotMatch(await quote.text(), /SQLITE|syntax error|unrecognized token|near "/i, "a database error was echoed");
 });

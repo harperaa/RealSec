@@ -13,6 +13,10 @@
  * 3. Runs `convex run seed:demoUsers` to give Alice/Bob their profiles,
  *    Bob's three orders, wishlists and named reviews.
  *
+ * The /login demo box's accounts (OopsSec's alice, bob, vis.bruta and admin,
+ * with OopsSec's passwords) are set by scripts/seed-demo-users.mjs
+ * (`npm run seed:demo-logins`); this script never touches a password.
+ *
  * Refuses to run against a production Clerk instance (sk_live_).
  */
 import { execFileSync } from "node:child_process";

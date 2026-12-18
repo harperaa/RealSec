@@ -11,7 +11,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { http, httpSkip, readRepoFile, walkRepo } from "./lib.mjs";
+import { bothTest, http, readRepoFile, walkRepo } from "./lib.mjs";
 
 test("no API route touches the filesystem", () => {
   for (const file of walkRepo("app/api")) {
@@ -26,10 +26,8 @@ test("the invoice route only accepts ORD-<digits>", () => {
   assert.match(src, /\^ORD-\\d\{1,9\}\$/);
 });
 
-test("traversal payloads are refused", async (ctx) => {
-  const skip = await httpSkip();
-  if (skip) return ctx.skip(skip);
-  const payloads = ["../.env", "../../../../etc/passwd", "..%2f..%2f.env", "/etc/passwd", "invoices/../../package.json"];
+bothTest("traversal payloads are refused", async () => {
+  const payloads = ["../flag.txt", "../.env","../../../../etc/passwd", "..%2f..%2f.env", "/etc/passwd", "invoices/../../package.json"];
   for (const p of payloads) {
     for (const path of [
       `/api/files?file=${encodeURIComponent(p)}`,
@@ -39,7 +37,7 @@ test("traversal payloads are refused", async (ctx) => {
       const res = await http(path);
       const body = await res.text();
       assert.ok([401, 403, 404].includes(res.status), `${path} answered ${res.status}`);
-      assert.doesNotMatch(body, /root:x:0:0|DATABASE_URL|CLERK_SECRET|"dependencies"/);
+      assert.doesNotMatch(body, /root:x:0:0|DATABASE_URL|CLERK_SECRET|"dependencies"|OSS\{/, `${path} leaked file content`);
     }
   }
 });

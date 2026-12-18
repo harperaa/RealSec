@@ -10,7 +10,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { convexApi, http, httpSkip, newBackend, readRepoFile, rejects, signIn } from "./lib.mjs";
+import { bothTest, convexApi, http, httpSkip, newBackend, readRepoFile, rejects, signIn } from "./lib.mjs";
 
 test("extra profile fields (role, email, credit) are rejected", async () => {
   const { api } = await convexApi();
@@ -42,4 +42,14 @@ test("the OopsSec signup endpoint does not exist", async (ctx) => {
     body: JSON.stringify({ email: "x@example.com", password: "password1", role: "ADMIN" }),
   });
   assert.ok([403, 404, 405].includes(res.status), `answered ${res.status}`);
+});
+
+bothTest("a sign-up request cannot assign itself the ADMIN role", async () => {
+  const res = await http("/api/auth/signup", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: `mass-assign-${Date.now()}@example.com`, password: "a-long-unique-passphrase-91", role: "ADMIN" }),
+  });
+  const json = await res.json().catch(() => null);
+  assert.notEqual(json?.user?.role ?? json?.role, "ADMIN", "the new account was created as ADMIN");
 });

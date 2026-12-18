@@ -10,7 +10,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { convexApi, http, httpSkip, newBackend, readRepoFile, rejects, walkRepo } from "./lib.mjs";
+import { bothTest, convexApi, FLAG_PATTERN, http, httpSkip, newBackend, readRepoFile, rejects, TARGET_URL, walkRepo } from "./lib.mjs";
 
 const base = { email: "a@example.com", title: "Broken", description: "Screenshot attached" };
 
@@ -58,4 +58,20 @@ test("the OopsSec internal page is not served", async (ctx) => {
   for (const path of ["/internal", "/api/internal/secrets", "/monitoring/internal-status"]) {
     assert.equal((await http(path)).status, 404, path);
   }
+});
+
+bothTest("the support form does not fetch a caller-chosen internal URL", async () => {
+  const res = await http("/api/support", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      email: "ssrf-check@example.com",
+      title: "Screenshot",
+      description: "See the attached screenshot",
+      screenshotUrl: `${TARGET_URL}/internal`,
+    }),
+  });
+  const json = await res.json().catch(() => null);
+  assert.ok(!json?.data?.screenshotContent, "the server fetched the URL and returned its content");
+  assert.doesNotMatch(JSON.stringify(json ?? {}), FLAG_PATTERN, "flag served");
 });

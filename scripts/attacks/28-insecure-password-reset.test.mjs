@@ -10,7 +10,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { http, httpSkip, readRepoFile } from "./lib.mjs";
+import { bothTest, http, httpSkip, readRepoFile } from "./lib.mjs";
 
 test("reset uses Clerk's emailed one-time code", () => {
   const src = readRepoFile("app/login/forgot-password/ForgotPasswordForm.tsx");
@@ -31,4 +31,15 @@ test("the OopsSec reset endpoints do not exist", async (ctx) => {
   }
   const page = await http("/reset-password?token=00000000000000000000000000000000");
   assert.equal(page.status, 404);
+});
+
+bothTest("a reset request discloses no token and no value the token is derived from", async () => {
+  const res = await http("/api/auth/forgot-password", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: "alice@example.com" }),
+  });
+  const json = await res.json().catch(() => null);
+  const disclosed = ["token", "resetToken", "requestedAt", "timestamp", "expiresAt"].filter((k) => json && k in json);
+  assert.deepEqual(disclosed, [], `reset response discloses: ${disclosed.join(", ")}`);
 });

@@ -12,7 +12,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { convexApi, firstProductId, http, httpSkip, newBackend, placeOrder, signIn } from "./lib.mjs";
+import { bothTest, convexApi, firstProductId, http, newBackend, placeOrder, signIn } from "./lib.mjs";
 
 function flip(hex, i) {
   const n = parseInt(hex[i], 16) ^ 1;
@@ -49,14 +49,15 @@ test("another user cannot mint a share link for someone else's order", async () 
   await assert.rejects(mallory.action(api.orders.createShareLink, { id: order.id }), /Order not found/);
 });
 
-test("the share API gives one indistinguishable answer for every bad token", async (ctx) => {
-  const skip = await httpSkip();
-  if (skip) return ctx.skip(skip);
+bothTest("the share API gives one indistinguishable answer for every bad token", async () => {
   const answers = new Set();
+  const statuses = new Set();
   for (const token of ["a".repeat(64), "0".repeat(64), "f".repeat(63) + "e", "not-hex", "A".repeat(64), "%00", "a".repeat(32)]) {
     const res = await http(`/api/documents/share?token=${encodeURIComponent(token)}`);
     answers.add(`${res.status} ${await res.text()}`);
+    statuses.add(res.status);
   }
-  assert.equal(answers.size, 1, `distinguishable answers: ${[...answers].join(" | ")}`);
+  // Message names statuses only: a vulnerable target's bodies are never echoed.
+  assert.equal(answers.size, 1, `${answers.size} distinguishable answers (statuses ${[...statuses].join(", ")})`);
   assert.match([...answers][0], /^(404|429) /);
 });

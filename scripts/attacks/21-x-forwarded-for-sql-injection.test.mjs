@@ -11,7 +11,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ADMIN_EMAIL, assertNoLeak, convexApi, httpSkip, newBackend, postWithCsrf, rejects, signIn } from "./lib.mjs";
+import { ADMIN_EMAIL, assertNoLeak, bothTest, convexApi, FLAG_PATTERN, http, httpSkip, newBackend, postWithCsrf, rejects, signIn } from "./lib.mjs";
 
 const XFF = "127.0.0.1', (SELECT password FROM users WHERE role='ADMIN'))--";
 
@@ -50,4 +50,15 @@ test("the tracking endpoint answers with nothing but success", async (ctx) => {
   const json = JSON.parse(body);
   if (res.status === 429) assert.deepEqual(Object.keys(json), ["error"]);
   else assert.deepEqual(Object.keys(json), ["success"]);
+});
+
+bothTest("a quote in X-Forwarded-For is never run as SQL", async () => {
+  const res = await http("/api/tracking", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.9'" },
+    body: JSON.stringify({ path: "/" }),
+  });
+  const body = await res.text();
+  assert.doesNotMatch(body, /SQLITE|syntax error|unrecognized token|near "/i, "a database error was echoed");
+  assert.doesNotMatch(body, FLAG_PATTERN, "flag served");
 });

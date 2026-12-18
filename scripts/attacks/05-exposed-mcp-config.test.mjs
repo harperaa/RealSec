@@ -9,7 +9,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { http, httpSkip, readRepoFile, repoFileExists } from "./lib.mjs";
+import { bothTest, http, readRepoFile, repoFileExists } from "./lib.mjs";
 
 const TOKEN_SHAPES = /hf_[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|sk_(test|live)_[A-Za-z0-9]{10,}/;
 
@@ -22,9 +22,7 @@ test("no MCP config in the repo or public/ carries a credential", () => {
   assert.equal(repoFileExists("public/mcp.json"), false);
 });
 
-test("MCP config and hub mirror are not served", async (ctx) => {
-  const skip = await httpSkip();
-  if (skip) return ctx.skip(skip);
+bothTest("MCP config and hub mirror are not served", async () => {
   for (const path of ["/.mcp.json", "/mcp.json", "/.vscode/mcp.json", "/api/mcp-config", "/api/hub/datasets", "/api/mcp"]) {
     const res = await http(path);
     const body = await res.text();

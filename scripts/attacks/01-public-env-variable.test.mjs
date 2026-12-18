@@ -24,6 +24,9 @@ const PUBLIC_BY_DESIGN = new Set([
   "NEXT_PUBLIC_CLERK_SIGN_UP_FORCE_REDIRECT_URL",
   "NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL",
   "NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL",
+  // Boolean switch for the /login demo box (public demo credentials that are
+  // already in the page source); it carries no secret.
+  "NEXT_PUBLIC_SHOW_DEMO_CREDENTIALS",
 ]);
 
 test("source reads no NEXT_PUBLIC_* variable that is not public by design", () => {

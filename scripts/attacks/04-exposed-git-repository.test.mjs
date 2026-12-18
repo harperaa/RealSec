@@ -9,7 +9,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { http, httpSkip, repoFileExists } from "./lib.mjs";
+import { bothTest, http, repoFileExists } from "./lib.mjs";
 
 test("public/ contains no VCS metadata", () => {
   for (const p of ["public/.git", "public/.gitignore", "public/.env", "public/.svn"]) {
@@ -17,9 +17,7 @@ test("public/ contains no VCS metadata", () => {
   }
 });
 
-test("repository files are not served", async (ctx) => {
-  const skip = await httpSkip();
-  if (skip) return ctx.skip(skip);
+bothTest("repository files are not served", async () => {
   for (const path of ["/.git/HEAD", "/.git/config", "/.git/logs/HEAD", "/.git/refs/stash", "/.git/", "/api/vcs/HEAD", "/.env", "/.env.local"]) {
     const res = await http(path);
     const body = await res.text();
