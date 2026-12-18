@@ -101,8 +101,7 @@ export const create = mutation({
   },
 });
 
-async function ownWishlist(ctx: Parameters<typeof requireUser>[0], id: string) {
-  const user = await requireUser(ctx);
+async function ownWishlist(ctx: Parameters<typeof requireUser>[0], user: Doc<"users">, id: string) {
   const wid = ctx.db.normalizeId("wishlists", id);
   const w = wid ? await ctx.db.get(wid) : null;
   // Not found and not-yours are indistinguishable.
@@ -113,7 +112,8 @@ async function ownWishlist(ctx: Parameters<typeof requireUser>[0], id: string) {
 export const remove = mutation({
   args: { id: v.string() },
   handler: async (ctx, { id }) => {
-    const w = await ownWishlist(ctx, id);
+    const user = await requireUser(ctx);
+    const w = await ownWishlist(ctx, user, id);
     const items = await ctx.db
       .query("wishlistItems")
       .withIndex("byWishlist", (q) => q.eq("wishlistId", w._id))
@@ -127,7 +127,8 @@ export const remove = mutation({
 export const addItem = mutation({
   args: { id: v.string(), productId: v.string() },
   handler: async (ctx, { id, productId }) => {
-    const w = await ownWishlist(ctx, id);
+    const user = await requireUser(ctx);
+    const w = await ownWishlist(ctx, user, id);
     const pid = ctx.db.normalizeId("products", productId);
     if (!pid || !(await ctx.db.get(pid))) fail("Product not found");
     const existing = await ctx.db
@@ -145,7 +146,8 @@ export const addItem = mutation({
 export const removeItem = mutation({
   args: { id: v.string(), itemId: v.string() },
   handler: async (ctx, { id, itemId }) => {
-    const w = await ownWishlist(ctx, id);
+    const user = await requireUser(ctx);
+    const w = await ownWishlist(ctx, user, id);
     const iid = ctx.db.normalizeId("wishlistItems", itemId);
     const item = iid ? await ctx.db.get(iid) : null;
     if (!item || item.wishlistId !== w._id) fail("Item not found in wishlist");

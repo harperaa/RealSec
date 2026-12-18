@@ -9,6 +9,7 @@ import { timingSafeEqual } from "./security";
  * platform, not from a client-supplied X-Forwarded-For. Values are stored as
  * data (no SQL) and rendered as text by the admin UI.
  */
+// @public-endpoint: server-to-server call from /api/tracking with no user session; gated by SECURITY_LOG_KEY (timing-safe compare) and rate limited per IP.
 export const logVisit = mutation({
   args: { key: v.string(), ip: v.string(), userAgent: v.optional(v.string()), path: v.string() },
   handler: async (ctx, args) => {

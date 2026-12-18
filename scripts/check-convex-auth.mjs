@@ -60,6 +60,9 @@ const AUTH_HELPERS = [
   'getCurrentUserOrThrowForMutation',
   'isCurrentUserAdmin',
   'isCurrentUserAdminMutation',
+  // RealSec store helpers (convex/lib/store.ts): throw Unauthorized/Forbidden.
+  'requireUser', // also matches requireUserQuery
+  'requireAdmin', // also matches requireAdminQuery
 ];
 
 const PUBLIC_KINDS = ['mutation', 'query', 'action'];

@@ -53,6 +53,8 @@ export const listMine = query({
 export const create = action({
   args: { amount: v.number(), recipientEmail: v.string(), message: v.optional(v.string()) },
   handler: async (ctx, args): Promise<{ id: string; amount: number; recipientEmail: string; code: string }> => {
+    // insert re-checks via requireUser; fail fast before generating a code.
+    if (!(await ctx.auth.getUserIdentity())) fail("Unauthorized");
     if (!GIFT_CARD_DENOMINATIONS.includes(args.amount))
       fail("Select a valid denomination ($25, $50, $100, or $500)");
     const recipientEmail = args.recipientEmail.trim().toLowerCase();

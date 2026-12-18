@@ -11,6 +11,7 @@ const DEFAULTS = {
 const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 
 /** Public stream info for /live. Never includes the RTMP URL or stream key. */
+// @public-endpoint: the /live page is public; returns title, video id and live flag only.
 export const getPublic = query({
   args: {},
   handler: async (ctx) => {

@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query, type QueryCtx } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import {
   MAX_CART_ITEM_QUANTITY,
   MAX_CART_ITEM_QUANTITY_MESSAGE,
@@ -76,8 +76,7 @@ export const add = mutation({
   },
 });
 
-async function ownItem(ctx: Parameters<typeof requireUser>[0], itemId: string) {
-  const user = await requireUser(ctx);
+async function ownItem(ctx: Parameters<typeof requireUser>[0], user: Doc<"users">, itemId: string) {
   const id = ctx.db.normalizeId("cartItems", itemId);
   const item = id ? await ctx.db.get(id) : null;
   if (!id || !item) fail("Cart item not found");
@@ -88,8 +87,9 @@ async function ownItem(ctx: Parameters<typeof requireUser>[0], itemId: string) {
 export const updateQuantity = mutation({
   args: { itemId: v.string(), quantity: v.number() },
   handler: async (ctx, { itemId, quantity }) => {
+    const user = await requireUser(ctx);
     checkQuantity(quantity);
-    const item = await ownItem(ctx, itemId);
+    const item = await ownItem(ctx, user, itemId);
     await ctx.db.patch(item._id, { quantity });
     return { success: true };
   },
@@ -98,7 +98,8 @@ export const updateQuantity = mutation({
 export const remove = mutation({
   args: { itemId: v.string() },
   handler: async (ctx, { itemId }) => {
-    const item = await ownItem(ctx, itemId);
+    const user = await requireUser(ctx);
+    const item = await ownItem(ctx, user, itemId);
     await ctx.db.delete(item._id);
     return { success: true };
   },

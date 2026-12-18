@@ -5,6 +5,7 @@ import { fail, publicProduct, requireAdmin, requireAdminQuery } from "./lib/stor
 import { isCurrentUserAdmin } from "./users";
 
 /** All products in catalogue order (public). */
+// @public-endpoint: anonymous catalogue browsing; read-only, public product fields only, bounded result size.
 export const list = query({
   args: {},
   handler: async (ctx) => {
@@ -14,6 +15,7 @@ export const list = query({
 });
 
 /** One product, or null for an unknown/malformed id (public). */
+// @public-endpoint: anonymous product pages; read-only, public product fields only.
 export const get = query({
   args: { id: v.string() },
   handler: async (ctx, { id }) => {
@@ -29,6 +31,7 @@ export const get = query({
  * compared as data; it is length-limited and matched case-insensitively
  * against name and description, sorted by name, max 50 results.
  */
+// @public-endpoint: anonymous search; read-only, term capped at 100 chars, max 50 public results.
 export const search = query({
   args: { q: v.string() },
   handler: async (ctx, { q }) => {
@@ -98,7 +101,8 @@ function sniffImageType(b: Uint8Array): string | null {
 export const setImage = action({
   args: { productId: v.string(), storageId: v.id("_storage") },
   handler: async (ctx, { productId, storageId }): Promise<{ message: string; imageUrl: string; productName: string }> => {
-    const isAdmin = await ctx.runQuery(internal.products.callerIsAdmin, {});
+    const isAdmin =
+      (await ctx.auth.getUserIdentity()) !== null && (await ctx.runQuery(internal.products.callerIsAdmin, {}));
     if (!isAdmin) {
       await ctx.storage.delete(storageId);
       fail("Forbidden");

@@ -5,6 +5,7 @@ import { enforceRateLimit, fail, requireAdminQuery, requireUser } from "./lib/st
 const MAX_REVIEW_LENGTH = 2000;
 
 /** Reviews for a product, newest first (public). Content is plain text. */
+// @public-endpoint: reviews show on public product pages; read-only, max 200 rows, no author ids or emails beyond the display author.
 export const listForProduct = query({
   args: { productId: v.string() },
   handler: async (ctx, { productId }) => {

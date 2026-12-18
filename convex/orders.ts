@@ -23,7 +23,7 @@ import {
   roundMoney,
   sha256Hex,
 } from "./lib/store";
-import { getCurrentUser, isCurrentUserAdmin } from "./users";
+import { isCurrentUserAdmin } from "./users";
 
 const SHARE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -132,9 +132,7 @@ async function orderByNumber(ctx: QueryCtx, orderNumber: string) {
 }
 
 /** Owner or admin may read an order; everyone else gets "not found". */
-async function readableOrder(ctx: QueryCtx, orderNumber: string): Promise<Doc<"orders"> | null> {
-  const user = await getCurrentUser(ctx);
-  if (!user) fail("Unauthorized");
+async function readableOrder(ctx: QueryCtx, user: Doc<"users">, orderNumber: string): Promise<Doc<"orders"> | null> {
   const order = await orderByNumber(ctx, orderNumber);
   if (!order) return null;
   if (order.userId === user._id) return order;
@@ -145,7 +143,8 @@ async function readableOrder(ctx: QueryCtx, orderNumber: string): Promise<Doc<"o
 export const get = query({
   args: { id: v.string() },
   handler: async (ctx, { id }) => {
-    const order = await readableOrder(ctx, id);
+    const user = await requireUserQuery(ctx);
+    const order = await readableOrder(ctx, user, id);
     if (!order) return null;
     const owner = await ctx.db.get(order.userId);
     return {
@@ -163,7 +162,8 @@ export const get = query({
 export const invoiceData = query({
   args: { id: v.string() },
   handler: async (ctx, { id }) => {
-    const order = await readableOrder(ctx, id);
+    const user = await requireUserQuery(ctx);
+    const order = await readableOrder(ctx, user, id);
     if (!order) return null;
     const owner = await ctx.db.get(order.userId);
     const items = await ctx.db
@@ -250,6 +250,8 @@ export const updateStatus = mutation({
 export const createShareLink = action({
   args: { id: v.string() },
   handler: async (ctx, { id }): Promise<{ token: string }> => {
+    // storeShare re-checks ownership; fail fast before minting a token.
+    if (!(await ctx.auth.getUserIdentity())) fail("Unauthorized");
     const bytes = new Uint8Array(32);
     crypto.getRandomValues(bytes);
     const token = Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -277,6 +279,7 @@ export const storeShare = internalMutation({
 });
 
 /** Resolve a share token. Any failure is the same `null` (uniform 404). */
+// @public-endpoint: share links are for people without an account; the 256-bit random token is the credential (hash lookup, expiry, uniform null), and the view omits email and street address.
 export const getShared = query({
   args: { token: v.string() },
   handler: async (ctx, { token }) => {
