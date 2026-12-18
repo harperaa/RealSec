@@ -488,11 +488,15 @@ test("snippet coverage counts are consistent and the annotated files list is acc
   assert.ok(Array.isArray(cov.snippetFiles), "coverage.snippetFiles missing");
 });
 
-test("the page renders the Control source panel as an escaped code block, no raw HTML", () => {
+test("the Control source panel is collapsed by default (native details/summary) and renders escaped code, no raw HTML", () => {
   assert.ok(pageSrc.includes("Control source"), "page renders the Control source heading");
-  assert.ok(/snippet\.shown/.test(pageSrc), "page branches on snippet.shown");
-  assert.ok(/\{snippet\.code\}/.test(pageSrc), "page renders snippet.code as a text child");
-  assert.ok(/<pre/.test(pageSrc) && /<code>/.test(pageSrc), "page renders the snippet in a pre/code block");
+  // Collapsed-by-default like the Test script section: native details/summary, no client JS.
+  const fn = pageSrc.slice(pageSrc.indexOf("function ControlSnippet"), pageSrc.indexOf("function ControlSnippet") + 1600);
+  assert.ok(/<details/.test(fn) && /<summary/.test(fn), "Control source uses native details/summary (collapsed by default)");
+  assert.ok(/snippet\.shown/.test(fn), "page branches on snippet.shown");
+  assert.ok(/\{snippet\.code\}/.test(fn), "page renders snippet.code as a text child");
+  assert.ok(/<pre/.test(fn) && /<code>/.test(fn), "page renders the snippet in a pre/code block");
+  assert.ok(/\{loc\}/.test(fn), "the summary shows the file path + line range");
   assert.ok(!pageSrc.includes("dangerouslySetInnerHTML"), "no raw HTML sink");
 });
 

@@ -174,19 +174,22 @@ function ControlSnippet({ snippet }: { snippet: Snippet }) {
       ? `${snippet.file}:${snippet.lineStart}–${snippet.lineEnd}`
       : snippet.file || null;
   return (
-    <div className="rounded border border-emerald-500/20 bg-emerald-500/[0.04] p-3">
-      <div className="mb-1.5 flex flex-wrap items-center gap-2">
-        <span className="text-[11px] font-semibold text-emerald-300">Control source</span>
-        {loc ? <code className="text-[10px] break-all text-slate-400">{loc}</code> : null}
+    <details className="rounded border border-emerald-500/20 bg-emerald-500/[0.04]">
+      <summary className="cursor-pointer list-none px-3 py-2 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/[0.06]">
+        Control source
+        {loc ? <code className="ml-2 font-normal text-[10px] break-all text-slate-400">{loc}</code> : null}
+        <span className="ml-2 font-normal text-slate-500">— the real RealSec code that enforces this control</span>
+      </summary>
+      <div className="px-3 pb-3">
+        {snippet.shown && snippet.code ? (
+          <pre className="overflow-x-auto rounded border border-slate-700/60 bg-[#0b1020] p-2 text-[11px] leading-relaxed text-slate-200">
+            <code>{snippet.code}</code>
+          </pre>
+        ) : (
+          <p className="text-[11px] leading-snug break-words text-slate-400">{snippet.note}</p>
+        )}
       </div>
-      {snippet.shown && snippet.code ? (
-        <pre className="overflow-x-auto rounded border border-slate-700/60 bg-[#0b1020] p-2 text-[11px] leading-relaxed text-slate-200">
-          <code>{snippet.code}</code>
-        </pre>
-      ) : (
-        <p className="text-[11px] leading-snug break-words text-slate-400">{snippet.note}</p>
-      )}
-    </div>
+    </details>
   );
 }
 
