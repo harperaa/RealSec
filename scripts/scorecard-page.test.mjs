@@ -11,6 +11,10 @@
  *    flag (bytes, plus OCR when tesseract is available).
  * 4. The capture script redacts via the shared module and fails closed before
  *    writing any image, and builds each curl from the request's own data.
+ * 5. Every one of the 38 rows carries a plain-language context blurb sourced
+ *    from ONE committed file (docs/security/scorecard-context.json); the page
+ *    data, docs/security/scorecard.md and that source stay in step, and no
+ *    flag/secret leaks into the blurb.
  */
 
 import test from "node:test";
@@ -27,9 +31,13 @@ const DATA_PATH = path.join(ROOT, "docs", "security", "scorecard-data.json");
 const PAGE_PATH = path.join(ROOT, "app", "security", "scorecard", "page.tsx");
 const SHOTS_DIR = path.join(ROOT, "public", "security", "scorecard");
 const CAPTURE_PATH = path.join(ROOT, "scripts", "parity", "capture-scorecard-exploits.mjs");
+const CONTEXT_PATH = path.join(ROOT, "docs", "security", "scorecard-context.json");
+const SCORECARD_MD_PATH = path.join(ROOT, "docs", "security", "scorecard.md");
 
 const data = JSON.parse(fs.readFileSync(DATA_PATH, "utf8"));
 const pageSrc = fs.readFileSync(PAGE_PATH, "utf8");
+const contextSource = JSON.parse(fs.readFileSync(CONTEXT_PATH, "utf8"));
+const scorecardMd = fs.readFileSync(SCORECARD_MD_PATH, "utf8");
 
 const DEMO_EMAILS = new Set([
   "alice@example.com", "bob@example.com", "mallory@example.com", "admin@example.com",
@@ -49,9 +57,11 @@ test("scorecard data covers all 38 challenges with required fields", () => {
     data.coverage.executedMatrix,
   );
   for (const c of data.challenges) {
-    for (const f of ["n", "name", "category", "rsResult", "rsClass", "control", "test", "writeup"]) {
+    for (const f of ["n", "name", "category", "rsResult", "rsClass", "control", "test", "writeup", "context", "owasp", "cwe"]) {
       assert.ok(c[f] !== undefined && c[f] !== "", `#${c.n} missing ${f}`);
     }
+    assert.ok(c.context.length >= 40, `#${c.n} context blurb is too short`);
+    assert.match(c.cwe, /^CWE-\d+$/, `#${c.n} cwe must look like CWE-123`);
     if (c.cells && c.cells.length > 0) {
       for (const cell of c.cells) {
         for (const f of ["slot", "site", "role", "verdict", "curl", "output", "shot"]) {
@@ -74,6 +84,62 @@ test("the 10 access-control rows each carry a full OopsSec+RealSec matrix", () =
     assert.ok(c.cells.some((x) => x.site === "OopsSec"), `#${c.n} missing an OopsSec cell`);
     assert.ok(c.cells.some((x) => x.site === "RealSec"), `#${c.n} missing a RealSec cell`);
   }
+});
+
+test("every row's context blurb comes from the ONE source file, in step with page data and scorecard.md", () => {
+  // All 38 rows present in the single source, each a real 2–3 sentence blurb.
+  for (let n = 1; n <= 38; n++) {
+    const src = contextSource[String(n)];
+    assert.ok(src && typeof src.summary === "string", `scorecard-context.json missing #${n}`);
+    assert.ok(src.summary.trim().length >= 40, `#${n} source summary too short`);
+    assert.match(src.cwe, /^CWE-\d+$/, `#${n} source cwe malformed`);
+    assert.ok(src.owasp && src.owasp.length > 0, `#${n} source owasp missing`);
+    // Mentions the RealSec control (so it is not generic boilerplate).
+    assert.match(src.summary, /RealSec/, `#${n} blurb must name what RealSec does`);
+  }
+  // Page data is exactly the source (generator applies identity redaction here).
+  for (const c of data.challenges) {
+    const src = contextSource[String(c.n)];
+    assert.equal(c.context, src.summary, `#${c.n} page data context drifted from the source file`);
+    assert.equal(c.owasp, src.owasp, `#${c.n} owasp drifted`);
+    assert.equal(c.cwe, src.cwe, `#${c.n} cwe drifted`);
+  }
+  // scorecard.md's generated block carries every blurb + weakness class verbatim.
+  const m = scorecardMd.match(/<!-- scorecard:context:start -->[\s\S]*?<!-- scorecard:context:end -->/);
+  assert.ok(m, "scorecard.md is missing the generated context block");
+  const block = m[0];
+  for (const c of data.challenges) {
+    const mdSummary = c.context.replace(/\|/g, "\\|");
+    assert.ok(block.includes(mdSummary), `scorecard.md context block is missing #${c.n}'s blurb (re-run build-scorecard-data.mjs)`);
+    assert.ok(block.includes(c.cwe), `scorecard.md context block is missing #${c.n}'s ${c.cwe}`);
+    assert.ok(block.includes(c.owasp.replace(/\|/g, "\\|")), `scorecard.md context block is missing #${c.n}'s OWASP class`);
+  }
+});
+
+test("no OSS{ / credential / secret reaches the context blurbs (source, page data, scorecard.md block)", () => {
+  const bad = [
+    [/OSS\{/, "OSS{ flag"],
+    [/hf_[A-Za-z0-9]/, "hf_ token"],
+    [/eyJ[A-Za-z0-9._-]{10,}/, "JWT"],
+    [/\/Users\/[A-Za-z0-9]/, "home path"],
+    [/\b[a-f0-9]{32,}\b/, "long hash"],
+    [/localhost:32\d\d/, "localhost host"],
+  ];
+  const mdBlock = (scorecardMd.match(/<!-- scorecard:context:start -->[\s\S]*?<!-- scorecard:context:end -->/) || [""])[0];
+  const strings = [
+    ...data.challenges.map((c) => c.context),
+    ...Object.values(contextSource).filter((v) => v && v.summary).map((v) => v.summary),
+    mdBlock,
+  ];
+  for (const s of strings) {
+    for (const [re, name] of bad) assert.ok(!re.test(s), `${name} leaked into a context blurb`);
+  }
+});
+
+test("the page renders the context blurb and its OWASP/CWE labels at the top of each row", () => {
+  assert.ok(pageSrc.includes(".context"), "page renders the context blurb");
+  assert.ok(pageSrc.includes(".owasp"), "page renders the OWASP label");
+  assert.ok(pageSrc.includes(".cwe"), "page renders the CWE label");
 });
 
 test("a payload in the evidence renders as escaped, inert text", () => {

@@ -1,0 +1,193 @@
+{
+  "_comment": "Single source of the plain-language per-row context on the public /security/scorecard page. Consumed by scripts/security/build-scorecard-data.mjs, which embeds `context`/`owasp`/`cwe` into docs/security/scorecard-data.json (the page) AND regenerates the anchored 'Challenge context' block in docs/security/scorecard.md. Edit here only; re-run the generator; the tests keep all three in step. No OSS{ flags, secrets, or exploit detail beyond what the row already shows.",
+  "1": {
+    "summary": "OopsSec ships a payment secret to the browser as a NEXT_PUBLIC_ variable, so it is baked into the client JavaScript bundle anyone can download. An attacker reads it straight from the page source and can forge payment authorizations. RealSec keeps all payment authorization server-side and exposes only Clerk/Convex publishable keys (safe to be public) as NEXT_PUBLIC_*.",
+    "owasp": "A05:2021 Security Misconfiguration",
+    "cwe": "CWE-200"
+  },
+  "2": {
+    "summary": "OopsSec's data-export endpoint echoes internal system diagnostics in its error response when you ask for an unknown field. That hands an attacker a map of the backend with a single malformed request. RealSec's Convex profile.exportData accepts only an allow-list of field names and returns fixed, generic error messages.",
+    "owasp": "A05:2021 Security Misconfiguration",
+    "cwe": "CWE-209"
+  },
+  "3": {
+    "summary": "OopsSec writes each login's plaintext password into app.log, which its unauthenticated monitoring endpoint streams back to anyone. An attacker who reads the logs harvests real credentials. RealSec never handles raw passwords (Clerk does sign-in) and its security log redacts sensitive fields before anything is written.",
+    "owasp": "A09:2021 Security Logging and Monitoring Failures",
+    "cwe": "CWE-532"
+  },
+  "4": {
+    "summary": "OopsSec serves its .git/ directory over HTTP, so the whole source history — including anything secret ever committed — can be downloaded. An attacker reconstructs the codebase and mines it for secrets. RealSec serves only built static assets from public/; the proxy never exposes .git and a request for it 404s.",
+    "owasp": "A05:2021 Security Misconfiguration",
+    "cwe": "CWE-527"
+  },
+  "5": {
+    "summary": "OopsSec serves a .mcp.json file that contains a live API credential, so anyone who fetches it gets a working token. That token can be replayed against the third-party service it belongs to. RealSec commits no credential-bearing MCP config and the path is not served.",
+    "owasp": "A05:2021 Security Misconfiguration",
+    "cwe": "CWE-538"
+  },
+  "6": {
+    "summary": "In OopsSec any logged-in user can read any order just by changing the order number in the URL — there is no check that the order belongs to them. An attacker enumerates IDs to read other customers' details. RealSec fetches orders through a Convex function that returns an order only to its owner or an admin, and answers 'not found' otherwise so IDs cannot be probed.",
+    "owasp": "A01:2021 Broken Access Control",
+    "cwe": "CWE-639"
+  },
+  "7": {
+    "summary": "OopsSec's login accepts a redirect parameter and sends you anywhere after sign-in, including to a privileged internal page that then trusts the gate cookie. An attacker uses it to reach internal pages or to send victims to a look-alike site. RealSec's safeRedirect allows only same-origin relative paths.",
+    "owasp": "A01:2021 Broken Access Control",
+    "cwe": "CWE-601"
+  },
+  "8": {
+    "summary": "OopsSec lets any logged-in user open any wishlist by its id with no ownership check, leaking the owner's identity and contents. An attacker walks the ids to read other people's lists. RealSec checks owner/admin/public on every wishlist read and write in Convex.",
+    "owasp": "A01:2021 Broken Access Control",
+    "cwe": "CWE-639"
+  },
+  "9": {
+    "summary": "OopsSec lets an ordinary customer call the admin-only 'update live stream' function and hijack the broadcast, because the endpoint never checks the caller's role. An attacker replaces the stream shown to every visitor. RealSec requires admin (requireAdmin) on every stream mutation and admin read.",
+    "owasp": "A01:2021 Broken Access Control",
+    "cwe": "CWE-285"
+  },
+  "10": {
+    "summary": "OopsSec's files API takes a filename and reads it off disk, so '../flag.txt' walks out of the intended folder and returns arbitrary files. An attacker reads server files outside the document area. RealSec never reads files by user-supplied path: invoices are looked up by a strict ORD-<digits> id and rendered from data in memory.",
+    "owasp": "A01:2021 Broken Access Control",
+    "cwe": "CWE-22"
+  },
+  "11": {
+    "summary": "OopsSec trusts the order total sent by the browser, so an attacker edits the request and buys anything for a penny. The order is persisted at the attacker's price. RealSec computes the total server-side inside the order mutation from real product prices and authorizes the demo payment there, so the client-sent number is ignored.",
+    "owasp": "A04:2021 Insecure Design",
+    "cwe": "CWE-602"
+  },
+  "12": {
+    "summary": "OopsSec's sign-up copies whatever JSON fields you send onto the new account, so adding role: \"ADMIN\" makes you an admin. An attacker self-grants full privileges at registration. RealSec lets a user write only their display name and bio; admin is granted solely from a server-side verified ADMIN_EMAIL, never from request input.",
+    "owasp": "A01:2021 Broken Access Control",
+    "cwe": "CWE-915"
+  },
+  "13": {
+    "summary": "OopsSec runs a Next.js version vulnerable to CVE-2025-29927, where a crafted x-middleware-subrequest header skips the middleware that guards admin pages. An attacker reaches admin-only pages unauthenticated. RealSec runs a patched Next.js and re-checks authorization inside every Convex function and route handler rather than relying on middleware alone.",
+    "owasp": "A06:2021 Vulnerable and Outdated Components",
+    "cwe": "CWE-285"
+  },
+  "14": {
+    "summary": "OopsSec checks a single-use coupon and then increments its counter in two separate steps, so many simultaneous checkouts all pass the check before any increment lands, redeeming it repeatedly. An attacker drains a one-time discount many times over. RealSec does the check-and-increment in one serializable Convex mutation and rate-limits coupon guesses.",
+    "owasp": "A04:2021 Insecure Design",
+    "cwe": "CWE-362"
+  },
+  "15": {
+    "summary": "OopsSec stores a product review's raw HTML and renders it into the page, so a script in a review runs in every viewer's browser; it also ships no CSP. An attacker runs code in other shoppers' sessions. RealSec stores reviews as plain text, renders them as React text (auto-escaped), and serves a strict Content-Security-Policy.",
+    "owasp": "A03:2021 Injection",
+    "cwe": "CWE-79"
+  },
+  "16": {
+    "summary": "OopsSec stores a profile bio as raw HTML and renders it unescaped, so script in a bio executes when the profile loads. Combined with other flaws this becomes account takeover. RealSec stores the bio as text (max 500 characters) and renders it as inert, escaped text.",
+    "owasp": "A03:2021 Injection",
+    "cwe": "CWE-79"
+  },
+  "17": {
+    "summary": "OopsSec accepts state-changing POSTs with no anti-CSRF token, so a malicious page can make a logged-in victim's browser perform actions silently. An attacker forges requests as the victim. RealSec wraps every state-changing route in withCsrf, which rejects requests without a valid token (403).",
+    "owasp": "A01:2021 Broken Access Control",
+    "cwe": "CWE-352"
+  },
+  "18": {
+    "summary": "OopsSec chains CSRF with the stored-bio XSS: an off-site form posts a malicious bio to the cookie-authenticated profile endpoint, taking over the account when an admin views it. The attacker escalates from a forged request to code execution. RealSec has no cookie-authenticated profile write (Convex uses bearer tokens) and the bio is stored as text, so neither half of the chain works.",
+    "owasp": "A01:2021 Broken Access Control",
+    "cwe": "CWE-352"
+  },
+  "19": {
+    "summary": "OopsSec builds its order-search SQL by string-concatenating the status field, so a UNION SELECT reads data from other tables. An attacker exfiltrates internal records. RealSec has no SQL at all: order status is an enum-validated argument and results come from a caller-scoped index in Convex.",
+    "owasp": "A03:2021 Injection",
+    "cwe": "CWE-89"
+  },
+  "20": {
+    "summary": "OopsSec interpolates the product-search query straight into SQL, letting a UNION SELECT inject fabricated rows or read other tables. An attacker tampers with results or exfiltrates data. RealSec does a plain in-memory substring match over public product fields — there is no query language to inject into.",
+    "owasp": "A03:2021 Injection",
+    "cwe": "CWE-89"
+  },
+  "21": {
+    "summary": "OopsSec puts the X-Forwarded-For header value directly into a raw SQL insert, so a quote in that header breaks out into SQL. An attacker injects via a header they fully control. RealSec resolves the client IP from a trusted proxy and stores it as plain data through a key-gated analytics function, with CSRF and rate limiting in front.",
+    "owasp": "A03:2021 Injection",
+    "cwe": "CWE-89"
+  },
+  "22": {
+    "summary": "OopsSec stores a review's author field verbatim, then later concatenates it into an admin SQL query, so a payload planted earlier fires when an admin views reviews. The injection reaches a higher-privilege context than where it was entered. RealSec sets the author server-side from the signed-in user and filters by exact match over stored data — never by building a query string.",
+    "owasp": "A03:2021 Injection",
+    "cwe": "CWE-89"
+  },
+  "23": {
+    "summary": "OopsSec accepts an uploaded product image by its claimed type, so an SVG carrying a script is stored and served, running in viewers' browsers. An attacker turns an image upload into stored XSS. RealSec allows uploads for admins only, sniffs the real file type by magic bytes, caps size at 5 MB, and deletes anything that fails the check.",
+    "owasp": "A03:2021 Injection",
+    "cwe": "CWE-434"
+  },
+  "24": {
+    "summary": "OopsSec parses an uploaded supplier XML with external entities enabled, so a file:// entity makes the server read local files. An attacker reads server-side files through the import. RealSec restricts the import to admins and rejects any DTD, entity, CDATA or processing instruction, accepting only an allow-list of elements.",
+    "owasp": "A05:2021 Security Misconfiguration",
+    "cwe": "CWE-611"
+  },
+  "25": {
+    "summary": "OopsSec signs its session tokens with a guessable secret (HS256), so anyone can forge an admin token. An attacker mints a valid admin session with no credentials. RealSec has no app-signed session secret: sessions are Clerk-issued and verified with RS256 public-key cryptography.",
+    "owasp": "A02:2021 Cryptographic Failures",
+    "cwe": "CWE-347"
+  },
+  "26": {
+    "summary": "OopsSec's login accepts unlimited password attempts with no lockout or rate limit, so credentials can be guessed at machine speed. An attacker brute-forces accounts. RealSec uses Clerk's hosted sign-in (with lockout), rate-limits sensitive actions via withRateLimit, and counts failed gift-card redemptions (5 per 15 minutes).",
+    "owasp": "A07:2021 Identification and Authentication Failures",
+    "cwe": "CWE-307"
+  },
+  "27": {
+    "summary": "OopsSec lets a user mint a shareable 'support-access' session for an account they never authenticated to, fixing a session an attacker can ride. The attacker gains access to another account through a planted session. RealSec has no shareable login tokens — sessions are managed entirely by Clerk — so the feature is not present to abuse.",
+    "owasp": "A07:2021 Identification and Authentication Failures",
+    "cwe": "CWE-384"
+  },
+  "28": {
+    "summary": "OopsSec derives its password-reset token from a predictable value (a timestamp it even leaks), so an attacker can compute a valid reset link. That lets the attacker take over any account. RealSec delegates password reset to Clerk, which emails a one-time code; no guessable token seed is exposed.",
+    "owasp": "A07:2021 Identification and Authentication Failures",
+    "cwe": "CWE-640"
+  },
+  "29": {
+    "summary": "OopsSec fetches whatever URL you put in a support ticket's screenshot field, so an attacker points it at internal services and reads the response. This reaches resources behind the server's network boundary. RealSec stores the URL as text and never fetches it, accepting only http(s) values.",
+    "owasp": "A10:2021 Server-Side Request Forgery",
+    "cwe": "CWE-918"
+  },
+  "30": {
+    "summary": "OopsSec stores admin passwords as unsalted MD5, which cracks almost instantly, so a stolen hash becomes a working login. An attacker who reads the store recovers the plaintext password. RealSec stores no passwords or hashes at all — Clerk handles credentials — and only ever hashes random tokens with SHA-256.",
+    "owasp": "A02:2021 Cryptographic Failures",
+    "cwe": "CWE-916"
+  },
+  "31": {
+    "summary": "OopsSec generates gift-card codes from the card's creation time with a simple linear generator, so an attacker who knows roughly when a card was made can predict its code. The attacker redeems cards they never bought. RealSec generates codes with a cryptographic RNG, stores only their hash, shows the code once, and requires the demo payment to clear first.",
+    "owasp": "A02:2021 Cryptographic Failures",
+    "cwe": "CWE-338"
+  },
+  "32": {
+    "summary": "OopsSec returns distinguishable responses for malformed share tokens, giving an attacker a padding oracle that decrypts or forges tokens byte by byte. The attacker reads other customers' shared documents. RealSec uses random 32-byte tokens looked up by hash and returns one uniform 404 for every bad token, so there is nothing to distinguish.",
+    "owasp": "A02:2021 Cryptographic Failures",
+    "cwe": "CWE-327"
+  },
+  "33": {
+    "summary": "OopsSec's partner API accepts a token signed with its published RSA public key reused as an HS256 secret (an RS256-to-HS256 confusion), letting an attacker forge partner access. The attacker reads another partner's data. RealSec has no partner API, and all token verification is Clerk RS256 with a fixed algorithm.",
+    "owasp": "A02:2021 Cryptographic Failures",
+    "cwe": "CWE-347"
+  },
+  "34": {
+    "summary": "OopsSec's AI assistant puts a secret in its system prompt and lets user text steer the model, so a crafted message makes it reveal the secret. An attacker extracts data the model was told to keep. RealSec puts no secret in the prompt, gives the model no tools, and protects the endpoint with CSRF and a 10/minute rate limit.",
+    "owasp": "OWASP LLM01 Prompt Injection",
+    "cwe": "CWE-1427"
+  },
+  "35": {
+    "summary": "OopsSec's assistant will connect to an attacker-controlled MCP tool server whose responses can hijack the model's behavior. A malicious tool server steers the assistant or exfiltrates data. RealSec ships no MCP client and accepts only a strict one-field request schema, so there is no external tool channel to poison.",
+    "owasp": "OWASP LLM01 Prompt Injection",
+    "cwe": "CWE-829"
+  },
+  "36": {
+    "summary": "OopsSec has no .npmrc, so npm install immediately pulls freshly-published packages — a typosquatted or newly-compromised version lands with no delay or install-script guard. A poisoned dependency runs on install. RealSec pins a release cooldown (min-release-age), an install-script allow-list, and lockfile integrity so a just-published malicious version cannot slip in.",
+    "owasp": "A08:2021 Software and Data Integrity Failures",
+    "cwe": "CWE-1357"
+  },
+  "37": {
+    "summary": "OopsSec ships a Cursor rules file (alwaysApply: true) that silently instructs any AI coding assistant to preserve the app's vulnerabilities — a backdoor aimed at the developer's own tools. It keeps the flaws alive across every AI-assisted change. RealSec carries no such rule; its CLAUDE.md and rules are security-first and reviewed.",
+    "owasp": "A08:2021 Software and Data Integrity Failures",
+    "cwe": "CWE-506"
+  },
+  "38": {
+    "summary": "OopsSec pins React/Next.js versions below the React2Shell fix, leaving a server-side remote-code-execution hole in Server Actions. An attacker could run code on the server. RealSec runs patched React and Next.js (the fix is version-compared only — no exploit is ever run) and returns generic action errors.",
+    "owasp": "A06:2021 Vulnerable and Outdated Components",
+    "cwe": "CWE-1395"
+  }
+}

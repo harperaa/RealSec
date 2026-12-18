@@ -117,6 +117,24 @@ function Row({ c }: { c: Challenge }) {
       </summary>
 
       <div className="space-y-3 px-2 pb-5 pl-4 text-xs sm:pl-10">
+        <div className="rounded border border-slate-700/60 bg-slate-800/30 p-3">
+          <div className="mb-1.5 flex flex-wrap gap-1.5">
+            {(c as { owasp?: string }).owasp ? (
+              <Badge
+                text={(c as { owasp?: string }).owasp as string}
+                className="border-amber-500/40 bg-amber-500/10 text-amber-300"
+              />
+            ) : null}
+            {(c as { cwe?: string }).cwe ? (
+              <Badge
+                text={(c as { cwe?: string }).cwe as string}
+                className="border-slate-500/40 bg-slate-500/10 text-slate-300"
+              />
+            ) : null}
+          </div>
+          <p className="leading-relaxed break-words text-slate-300">{(c as { context?: string }).context}</p>
+        </div>
+
         <div className="sm:hidden">
           <span className="text-slate-500">Category: </span>
           <span className="text-slate-400">{c.category}</span>

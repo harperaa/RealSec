@@ -32,8 +32,15 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, "..", "..");
 const CELLS = path.join(ROOT, "tmp", "scorecard-cells.json");
 const OUT = path.join(ROOT, "docs", "security", "scorecard-data.json");
+const CONTEXT = path.join(ROOT, "docs", "security", "scorecard-context.json");
+const SCORECARD_MD = path.join(ROOT, "docs", "security", "scorecard.md");
 const SHOTS_DIR = path.join(ROOT, "public", "security", "scorecard");
 const CAPTURED_AT = "2026-12-18";
+
+// Single source of the plain-language per-row context (what/where, attacker
+// gain, the RealSec control) + weakness class. Embedded into the page data AND
+// rendered into scorecard.md below, so page / doc / tests never drift.
+const CTX = JSON.parse(fs.readFileSync(CONTEXT, "utf8"));
 
 const WRITEUP = (slug) => `https://koadt.github.io/oss-oopssec-store/posts/${slug}`;
 
@@ -176,6 +183,25 @@ const META = {
   },
 };
 
+// Pull the committed context for a challenge and validate it fail-closed.
+// This is reviewed, hand-authored prose (not captured evidence), so it is stored
+// verbatim — but assertClean + the OSS{ check still REJECT any flag, token, JWT
+// or local path, and the no-secret test scans it again. (We do not run the
+// evidence redactor over it: that redactor is tuned for curl/HTTP output and
+// would mangle ordinary sentences like "...no session secret: sessions are...".)
+function contextFor(n) {
+  const c = CTX[String(n)];
+  if (!c || typeof c.summary !== "string" || c.summary.trim().length < 40)
+    throw new Error(`Missing or too-short context.summary for challenge #${n} in docs/security/scorecard-context.json`);
+  const summary = c.summary;
+  assertClean(summary, `#${n} context`);
+  if (/OSS\{/.test(summary)) throw new Error(`#${n}: OSS{ flag leaked into context summary`);
+  const owasp = c.owasp ? String(c.owasp) : "";
+  const cwe = c.cwe ? String(c.cwe) : "";
+  if (cwe && !/^CWE-\d+$/.test(cwe)) throw new Error(`#${n}: cwe must look like "CWE-123", got ${cwe}`);
+  return { context: summary, owasp, cwe };
+}
+
 function cleanCell(c, where) {
   const out = {};
   for (const k of ["slot", "site", "role", "verdict", "note", "curl", "output", "shot"]) {
@@ -185,6 +211,42 @@ function cleanCell(c, where) {
     out[k] = r;
   }
   return out;
+}
+
+// Regenerate the "Challenge context" block in scorecard.md from the SAME data
+// the page uses, between anchor comments, so the doc never drifts from the page.
+const MD_START = "<!-- scorecard:context:start -->";
+const MD_END = "<!-- scorecard:context:end -->";
+
+function mdEscape(s) {
+  return String(s).replace(/\|/g, "\\|").replace(/\r?\n/g, " ").trim();
+}
+
+function writeScorecardMd(challenges) {
+  const rows = challenges
+    .map((c) => {
+      const cls = [c.owasp, c.cwe].filter(Boolean).join(" · ") || "—";
+      return `| ${c.n} | ${mdEscape(c.name)} | ${mdEscape(cls)} | ${mdEscape(c.context)} |`;
+    })
+    .join("\n");
+  const block =
+    `${MD_START}\n` +
+    `## Challenge context (plain-language)\n\n` +
+    `Two or three plain-language sentences per challenge: what the weakness is and where it lives in the\n` +
+    `OopsSec store, what an attacker gains, and the actual RealSec control that prevents it. This block is\n` +
+    `generated from \`docs/security/scorecard-context.json\` by \`scripts/security/build-scorecard-data.mjs\`\n` +
+    `(the same source the public page renders) — edit the JSON, not this block.\n\n` +
+    `| # | Challenge | Weakness class | Context |\n` +
+    `|---|---|---|---|\n` +
+    `${rows}\n` +
+    `${MD_END}`;
+
+  const md = fs.readFileSync(SCORECARD_MD, "utf8");
+  if (!md.includes(MD_START) || !md.includes(MD_END))
+    throw new Error(`scorecard.md is missing the ${MD_START} / ${MD_END} anchors`);
+  if (/OSS\{/.test(block)) throw new Error("Redaction failed: OSS{ survived into the scorecard.md context block");
+  const next = md.replace(new RegExp(`${MD_START}[\\s\\S]*?${MD_END}`), block);
+  fs.writeFileSync(SCORECARD_MD, next, "utf8");
 }
 
 function main() {
@@ -217,6 +279,7 @@ function main() {
         name,
         category: m.category,
         accessControl: ACCESS_CONTROL.has(n),
+        ...contextFor(n),
         rsClass,
         rsResult: RS_LABEL[rsClass],
         ossSummary: ossAttack ? ossAttack.verdict : "Exploited",
@@ -234,6 +297,7 @@ function main() {
       name,
       category: m.category,
       accessControl: false,
+      ...contextFor(n),
       rsClass: n === 34 || n === 35 ? "control" : "architectural",
       rsResult: m.rsResult,
       label: m.label,
@@ -274,10 +338,14 @@ function main() {
   assertClean(json, "scorecard-data.json");
 
   fs.writeFileSync(OUT, json, "utf8");
+  writeScorecardMd(challenges);
   console.log(
     `✓ wrote ${path.relative(ROOT, OUT)} — ${challenges.length} challenges, ${coverage.executedMatrix} with a cell matrix ` +
       `(${coverage.controlRefused} control-refused, ${coverage.noEquivalentSurface} no-equivalent-surface, ${coverage.featureRemoved} feature-removed), ` +
       `${coverage.totalCells} cells, no OSS{ in output`,
+  );
+  console.log(
+    `✓ wrote the plain-language context for all ${challenges.length} rows into ${path.relative(ROOT, SCORECARD_MD)} (generated block)`,
   );
 }
 
