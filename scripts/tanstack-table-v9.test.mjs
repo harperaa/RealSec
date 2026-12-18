@@ -3,7 +3,7 @@
 // the v9 API (useTable + features) instead of the v8 one.
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 
 const root = new URL("../", import.meta.url)
 const read = (p) => readFileSync(new URL(p, root), "utf8")
@@ -19,8 +19,14 @@ test("package.json declares @tanstack/react-table v9", () => {
   assert.match(range, /^\^?9\./, `declared range is ${range}`)
 })
 
+// The installed copy exists only when the dashboard-sample module is installed
+// (a minimal install removes it); the template copy is always checked.
+const NOT_INSTALLED = existsSync(new URL(TABLE_FILES[0], root))
+  ? false
+  : "dashboard-sample module not installed"
+
 for (const file of TABLE_FILES) {
-  test(`${file} uses the v9 table API`, () => {
+  test(`${file} uses the v9 table API`, { skip: file === TABLE_FILES[0] && NOT_INSTALLED }, () => {
     const src = read(file)
     assert.doesNotMatch(src, /\buseReactTable\b/, "still calls v8 useReactTable")
     assert.doesNotMatch(src, /\.getState\(\)/, "still calls v8 table.getState()")
@@ -33,6 +39,6 @@ for (const file of TABLE_FILES) {
   })
 }
 
-test("both data-table.tsx copies stay identical", () => {
+test("both data-table.tsx copies stay identical", { skip: NOT_INSTALLED }, () => {
   assert.equal(read(TABLE_FILES[0]), read(TABLE_FILES[1]))
 })
