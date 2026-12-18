@@ -27,9 +27,19 @@ appear in public breach lists, so Clerk's breached-password (HIBP) check rejects
 them at sign-in. `scripts/clerk-dev-disable-hibp.mjs` turns HIBP **off on the
 development instance only** (it refuses any non-`sk_test_` key). **Production must
 keep HIBP on** — real sign-ups and sign-ins there go through the full strength and
-breach checks. A fresh browser may still hit Clerk's new-device email
-verification, which is normal Clerk protection and unrelated to the demo
-passwords.
+breach checks.
+
+**Dev-only Device Trust bypass for the demo users.** Clerk's Device Trust asks
+for an emailed code on a sign-in from a new device (sign-in status
+`needs_client_trust`). The demo addresses (`example.com`, `oss.com`) can never
+receive that code, so the seed sets the per-user `bypass_client_trust` flag on
+those four demo users only, in the development instance only. Every other user
+keeps Device Trust, and **production keeps this on**. The Backend API has no
+instance-wide Device Trust switch; the per-user flag is the narrower change
+anyway. `scripts/clerk-dev-diagnose-signin.mjs` prints each demo user's
+email-verification and bypass status (status fields only), and
+`scripts/clerk-dev-signin-check.mjs` signs every demo user in through `/login`,
+each in a fresh cookie-less browser, and fails on any code prompt.
 
 ## Attack suite
 

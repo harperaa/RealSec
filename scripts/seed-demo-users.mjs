@@ -20,6 +20,11 @@
  * go through the full policy. Production keeps the strict policy and hides the
  * demo box.
  *
+ * Clerk Device Trust (the new-device email code, sign-in status
+ * `needs_client_trust`) is bypassed ONLY for these demo users via the per-user
+ * `bypass_client_trust` flag: their addresses (example.com / oss.com) can never
+ * receive the code. Every other user keeps Device Trust; production keeps it on.
+ *
  * reference/ is gitignored, so this script fails clearly without the local
  * OopsSec clone; it never runs in CI.
  */
@@ -88,7 +93,7 @@ async function seedUser({ email, password, role }) {
   if (existing) {
     await clerk(`/users/${existing.id}`, {
       method: "PATCH",
-      body: JSON.stringify({ password, skip_password_checks: true }),
+      body: JSON.stringify({ password, skip_password_checks: true, bypass_client_trust: true }),
     });
     return { email, role, action: "updated" };
   }
@@ -100,6 +105,7 @@ async function seedUser({ email, password, role }) {
       password,
       skip_password_checks: true,
       skip_legal_checks: true,
+      bypass_client_trust: true,
     }),
   });
   return { email, role, action: "created" };
