@@ -23,7 +23,14 @@ async function getHandler() {
   await ensureSecretsLoaded()
 
   const { clerkMiddleware, createRouteMatcher } = await import('@clerk/nextjs/server')
-  const isProtectedRoute = createRouteMatcher(['/dashboard(.*)'])
+  // /monitoring and /monitoring/siem are the admin-only SIEM console
+  // (app/monitoring). Gating them here redirects anonymous callers to sign-in;
+  // the page itself then enforces admin-only access (non-admins get Access
+  // Denied), so there is no unauth view of it — unlike the OopsSec original it
+  // mirrors. The matcher is scoped to the paths RealSec actually serves (not a
+  // broad /monitoring(.*)) so unported OopsSec paths such as
+  // /monitoring/internal-status still fall through to a genuine 404.
+  const isProtectedRoute = createRouteMatcher(['/dashboard(.*)', '/monitoring', '/monitoring/siem(.*)'])
 
   cachedHandler = clerkMiddleware(async (auth, req) => {
     if (isProtectedRoute(req)) await auth.protect()
@@ -46,7 +53,7 @@ async function getHandler() {
     // forms live inside js.stripe.com iframes, which this policy doesn't govern.
     response.headers.set(
       'Content-Security-Policy',
-      `default-src 'self'; script-src 'self' 'unsafe-inline'${unsafeEval} ${clerkDomain} https://js.stripe.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; connect-src 'self' ${clerkDomain} ${convexDomain} ${convexWss} https://api.stripe.com https://clerk-telemetry.com https://challenges.cloudflare.com; frame-src 'self' ${clerkDomain} https://js.stripe.com https://hooks.stripe.com; img-src 'self' data: https:; worker-src blob:; base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none';`
+      `default-src 'self'; script-src 'self' 'unsafe-inline'${unsafeEval} ${clerkDomain} https://cdn.protect.clerk.com https://js.stripe.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; connect-src 'self' ${clerkDomain} https://cdn.protect.clerk.com https://*.client.protect.clerk.com ${convexDomain} ${convexWss} https://api.stripe.com https://clerk-telemetry.com https://challenges.cloudflare.com; frame-src 'self' blob: ${clerkDomain} https://challenges.cloudflare.com https://js.stripe.com https://hooks.stripe.com https://www.youtube.com; img-src 'self' data: blob: https://images.unsplash.com https://img.clerk.com ${convexDomain};worker-src blob:; base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none';`
     )
 
     if (isProtectedRoute(req)) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import Link from "next/link";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import {
@@ -23,7 +24,59 @@ import { SecurityEventsFeed } from "./security-events-feed";
 import { format } from "date-fns";
 import { useRouter } from "next/navigation";
 
+// Full-width SIEM security dashboard (restyled from the sidebar layout).
 type DateRangePreset = "24h" | "7d" | "30d" | "custom";
+
+/**
+ * SIEM-style shell for the security dashboard: a full-width dark console that
+ * matches /monitoring/siem (same #0a0e17 background, cyan accents, mono header).
+ * The dashboard layout removes its sidebar for this route (see
+ * app/dashboard/layout.tsx), and the `dark` class forces every shadcn card,
+ * badge and the events feed into their dark variants without touching their
+ * markup, so all data and filters are preserved. Declared before the page
+ * component so Turbopack's "use client" transform always has it in scope.
+ */
+function Shell({
+  children,
+  entries,
+  live = false,
+}: {
+  children: React.ReactNode;
+  entries?: number;
+  live?: boolean;
+}) {
+  return (
+    <div className="dark min-h-screen bg-[#0a0e17] font-mono text-slate-200">
+      <header className="flex items-center justify-between border-b border-slate-700/50 bg-[#111827] px-6 py-3">
+        <div className="flex items-center gap-2">
+          <IconShieldCheck className="h-6 w-6 text-cyan-400" />
+          <h1 className="font-mono text-lg font-bold text-cyan-400">Security Dashboard</h1>
+          <span className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-xs text-slate-500">
+            v1.0.0
+          </span>
+        </div>
+        <div className="flex items-center gap-4">
+          <Link
+            href="/monitoring/siem"
+            className="font-mono text-xs text-slate-400 hover:text-cyan-400"
+          >
+            SIEM console
+          </Link>
+          <span className="flex items-center gap-1.5 font-mono text-xs text-slate-400">
+            <span
+              className={`h-2 w-2 rounded-full ${live ? "bg-green-400" : "bg-slate-600"}`}
+            />
+            {live ? "LIVE" : "—"}
+          </span>
+          {entries !== undefined && (
+            <span className="font-mono text-xs text-slate-500">{entries} entries</span>
+          )}
+        </div>
+      </header>
+      <div className="px-4 py-6 lg:px-6">{children}</div>
+    </div>
+  );
+}
 
 export default function SecurityDashboard() {
   const router = useRouter();
@@ -79,22 +132,20 @@ export default function SecurityDashboard() {
   // Show loading state while checking admin status
   if (isAdmin === undefined) {
     return (
-      <div className="px-4 lg:px-6">
-        <div className="flex flex-col gap-6">
-          <Card>
-            <CardContent className="pt-6">
-              <p className="text-center text-muted-foreground">Checking access...</p>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
+      <Shell>
+        <Card>
+          <CardContent className="pt-6">
+            <p className="text-center text-muted-foreground">Checking access...</p>
+          </CardContent>
+        </Card>
+      </Shell>
     );
   }
 
   // Show access denied for non-admins
   if (!isAdmin) {
     return (
-      <div className="px-4 lg:px-6">
+      <Shell>
         <div className="flex flex-col gap-6">
           {logKeyConfigured === false && (
             <Card className="border-destructive bg-destructive/5">
@@ -131,7 +182,7 @@ export default function SecurityDashboard() {
             </CardContent>
           </Card>
         </div>
-      </div>
+      </Shell>
     );
   }
 
@@ -161,31 +212,25 @@ export default function SecurityDashboard() {
 
   if (securitySummary === undefined || unfilteredSummary === undefined) {
     return (
-      <div className="px-4 lg:px-6">
-        <div className="flex flex-col gap-6">
-          <Card>
-            <CardContent className="pt-6">
-              <p className="text-center text-muted-foreground">Loading Security Dashboard...</p>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
+      <Shell>
+        <Card>
+          <CardContent className="pt-6">
+            <p className="text-center text-muted-foreground">Loading Security Dashboard...</p>
+          </CardContent>
+        </Card>
+      </Shell>
     );
   }
 
   return (
-    <div className="px-4 lg:px-6">
+    <Shell entries={securitySummary.totalEvents} live>
       <div className="flex flex-col gap-6">
-        {/* Header */}
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold">Security Dashboard</h1>
-            <p className="text-muted-foreground mt-1">
-              Monitor security events and potential threats in your application
-            </p>
-          </div>
+        {/* Date Range Filter */}
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-slate-400">
+            Blocked attack attempts and security events recorded by RealSec&apos;s controls.
+          </p>
 
-          {/* Date Range Filter */}
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex rounded-lg border bg-muted/50 p-1">
               <Button
@@ -460,6 +505,6 @@ export default function SecurityDashboard() {
           </CardContent>
         </Card>
       </div>
-    </div>
+    </Shell>
   );
 }

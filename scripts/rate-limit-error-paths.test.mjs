@@ -1,6 +1,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { RateLimiterMemory } from "rate-limiter-flexible";
+import { registerHooks } from "node:module";
+
+// Package sources use NodeNext-style `.js` specifiers for their sibling `.ts` files.
+registerHooks({
+  resolve: (specifier, context, nextResolve) => {
+    if (
+      specifier.startsWith("./") &&
+      specifier.endsWith(".js") &&
+      context.parentURL?.includes("/secure-vibe-runtime/src/")
+    ) {
+      return nextResolve(specifier.replace(/\.js$/, ".ts"), context);
+    }
+    return nextResolve(specifier, context);
+  },
+});
 
 process.env.NEXT_PUBLIC_CONVEX_URL = "https://example.convex.cloud";
 delete process.env.SECURITY_LOG_KEY;
@@ -122,7 +137,7 @@ test("a rejected log mutation is swallowed and the 429 still returns", async (t)
   await exhaust(wrapped, "192.0.2.24", 5);
   assert.equal((await wrapped(request("192.0.2.24"))).status, 429);
   assert.equal(calls.length, 1);
-  assert.ok(logged(error).some((l) => l.includes("Failed to log rate limit violation")), logged(error).join("\n"));
+  assert.ok(logged(error).some((l) => l.includes("Failed to log security event rate_limit_exceeded")), logged(error).join("\n"));
 });
 
 // The module's documented behaviour for anything that is not a RateLimiterRes

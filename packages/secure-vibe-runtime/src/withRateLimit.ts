@@ -1,22 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server.js';
 import { RateLimiterMemory, RateLimiterRes } from 'rate-limiter-flexible';
-import { ConvexHttpClient } from 'convex/browser';
-import { makeFunctionReference } from 'convex/server';
-
-/**
- * The app's public security-log mutation. Named rather than imported from the
- * app's generated api so this file can live in a package; the app registers
- * `logSecurityViolation` in convex/security.ts with exactly these args.
- */
-const logSecurityViolation = makeFunctionReference<
-  'mutation',
-  {
-    key: string;
-    eventType: string;
-    severity: string;
-    metadata: Record<string, string | undefined>;
-  }
->('security:logSecurityViolation');
+import { logSecurityEventFromServer } from './securityLog.js';
 
 const DEFAULT_POINTS = 5;    // 5 requests
 const DEFAULT_DURATION = 60; // per 60 seconds (1 minute)
@@ -152,19 +136,6 @@ export function clientIp(request: NextRequest): string | null {
   return plausibleIp(request.headers.get('x-real-ip')?.trim());
 }
 
-// Lazy-initialized Convex client for security logging
-let convexClient: ConvexHttpClient | null = null;
-
-function getConvexClient(): ConvexHttpClient | null {
-  if (!process.env.NEXT_PUBLIC_CONVEX_URL) {
-    return null;
-  }
-  if (!convexClient) {
-    convexClient = new ConvexHttpClient(process.env.NEXT_PUBLIC_CONVEX_URL);
-  }
-  return convexClient;
-}
-
 /**
  * Higher-order function that wraps API route handlers with rate limiting
  * Tracks requests by IP address and returns 429 when limit is exceeded
@@ -233,30 +204,18 @@ export function withRateLimit(
 
         console.warn(`Rate limit exceeded for IP: ${ip} on ${endpoint}`);
 
-        // Log security violation to Convex. The mutation requires the shared
-        // SECURITY_LOG_KEY so that only this server, not anyone holding the
-        // public deployment URL, can write to the security log.
-        const client = getConvexClient();
-        const key = process.env.SECURITY_LOG_KEY;
-        if (client && !key) {
-          console.error('SECURITY_LOG_KEY is not set; rate limit violation not logged to Convex');
-        }
-        if (client && key) {
-          try {
-            await client.mutation(logSecurityViolation, {
-              key,
-              eventType: 'rate_limit_exceeded',
-              severity: 'medium',
-              metadata: {
-                endpoint,
-                ipAddress: ip,
-                errorMessage: `Rate limit exceeded: ${points} requests per ${perWindow}`,
-              },
-            });
-          } catch (logErr) {
-            console.error('Failed to log rate limit violation:', logErr);
-          }
-        }
+        // Record the block on the security dashboard via the shared server-side
+        // logger (SECURITY_LOG_KEY-gated; see securityLog.ts). Awaited so the
+        // write is attempted before the 429 returns, matching prior behaviour.
+        await logSecurityEventFromServer({
+          eventType: 'rate_limit_exceeded',
+          severity: 'medium',
+          metadata: {
+            endpoint,
+            ipAddress: ip,
+            errorMessage: `Rate limit exceeded: ${points} requests per ${perWindow}`,
+          },
+        });
 
         return NextResponse.json(
           { error: 'Too many requests, please try again later' },

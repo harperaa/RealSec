@@ -1,5 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+
+// Package sources use NodeNext-style `.js` specifiers for their sibling `.ts` files.
+registerHooks({
+  resolve: (specifier, context, nextResolve) => {
+    if (
+      specifier.startsWith("./") &&
+      specifier.endsWith(".js") &&
+      context.parentURL?.includes("/secure-vibe-runtime/src/")
+    ) {
+      return nextResolve(specifier.replace(/\.js$/, ".ts"), context);
+    }
+    return nextResolve(specifier, context);
+  },
+});
 
 // Package sources import `next/server.js`, which plain Node can resolve.
 const { NextRequest, NextResponse } = await import("next/server.js");

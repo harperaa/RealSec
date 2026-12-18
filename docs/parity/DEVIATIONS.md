@@ -1,0 +1,91 @@
+# Parity deviations
+
+RealSec reproduces the OopsSec Store pixel for pixel wherever the original
+is not itself the vulnerability. The differences below are deliberate. Each
+one is either a vulnerability or CTF artefact that must not be copied, or a
+consequence of running on Clerk/Convex instead of the original's hand-rolled
+auth and SQLite.
+
+## Normalised before comparison (both sides)
+
+`scripts/parity/run.mjs` applies the same treatment to both apps so the
+diff measures layout, not volatile data:
+
+- Floating CTF widgets (`div.fixed.bottom-6.right-6/left-6`: hints, flag
+  checker, support banner) are removed, and the onboarding, anniversary and
+  support-banner popups are pre-dismissed. They are CTF infrastructure and are
+  not ported.
+- The admin email is replaced with `parity.admin@example.com` and order
+  numbers with `ORD-000`, because the two databases number orders differently.
+- Volatile regions are painted over identically on both sides: the YouTube
+  iframe, analytics tables, review dates, supplier rows.
+- **Store name.** The store is branded "RealSec" so the owner can tell the two
+  sites apart at a glance (owner decision). This is an intended difference, so
+  the name's own bounding boxes are masked identically on both sides before the
+  diff — the header/footer wordmark and any heading that contains the store
+  name — leaving the rest of every page to be compared. The mask is named per
+  route in `scripts/parity/routes.mjs`.
+
+## Deliberate differences
+
+| Page / flow | OopsSec | RealSec | Why |
+|---|---|---|---|
+| `/login` demo box | Box listing a demo customer email and password | **Ported** — same box, same wording, same `alice@example.com` / `iloveduck` | Owner decision: the demo-credentials box is a demo feature, not the vulnerability. Gated behind `NEXT_PUBLIC_SHOW_DEMO_CREDENTIALS` (on for local and the dev preview, off by default so production hides it). The account is a seeded demo **customer**; the admin account is never shown. The only non-visual differences are server-side: sign-in is Clerk (hashed passwords, lockout), and to accept the exact breached demo password the **dev** Clerk instance has the HIBP check turned off (`scripts/clerk-dev-disable-hibp.mjs`); production keeps HIBP on. The four demo users also carry Clerk's per-user `bypass_client_trust` flag on the **dev** instance, so a new device gets no emailed code their addresses could never receive; every other user keeps Device Trust, and production keeps this on. See `docs/security/README.md`. |
+| Footer | `v2.26.1 · build 982676c` from a committed `HEAD_COMMIT` | `v<app version> · build <Vercel SHA or "local">` | OopsSec's build id comes from its exposed-`.git` setup |
+| Footer CTF links (Flags, Player Dashboard, Hall of Fame, Partner API, News, Roadmap) | Live CTF pages | Same links; the pages are not ported, so they 404 | Kept for visual parity; the pages exist only for the CTF |
+| `/gift-cards` after sending | "emailed to …" | "created for …" plus the code, shown once | RealSec sends no email; the code is generated with a CSPRNG and only its hash is stored, so the buyer gets it once to pass on |
+| `/admin/documents` | Real `documents/` directory on disk; invoice files show sizes | Fixed virtual tree (readme + one invoice per order); invoice sizes blank | No filesystem reads (path traversal). PDFs are rendered in memory on request, so there is no size to list |
+| Admin PDF viewer | `<iframe src="/api/files?file=…">` | `<iframe src="blob:…">` after an authenticated fetch | `X-Frame-Options: DENY` / `frame-ancestors 'none'` stay on every response; CSP `frame-src` gains `blob:` only |
+| Login / signup / reset errors | Distinct "user not found" vs "wrong password" | One generic message; Clerk handles lockout and reset codes | Account enumeration and brute force |
+| `/support/ai-assistant` | Accepts an `mcpServerUrl`; prompt embeds a secret code | Same UI; no MCP field accepted, no secret in the prompt | Prompt injection and malicious-MCP vulnerabilities |
+| `/monitoring` + `/monitoring/siem` (SIEM console) | Unauthenticated: a fake login form accepting hardcoded `root`/`admin`, a forgeable `siem_session` cookie, and a logs API that streams the raw `logs/app.log` (leaking plaintext passwords) | Same path and SIEM look, **admin-only**: no login form, no hardcoded credentials, no raw log file. Access is decided server-side (`checkIsAdmin` → verified `ADMIN_EMAIL`) and re-checked by every Convex query; anonymous is redirected to sign-in by `proxy.ts`, signed-in non-admins get Access Denied. It shows structured `securityEvents` (blocked attack attempts the app's controls recorded), never secrets. This is an **intentional deviation**, not scored in the 37-route parity pass/fail; evidence in `docs/parity/evidence/monitoring/`. The canonical dashboard at `/dashboard/security` is kept and shows the same data. |
+| `/dashboard/security` (security dashboard) | No OopsSec counterpart (Secure Vibe Coding OS-native page) | Restyled to the RealSec **SIEM look** (full-width, dark `#0a0e17`, cyan mono header, matching `/monitoring/siem`); the dashboard **left sidebar is intentionally removed** for this route (via `app/dashboard/layout.tsx`) so the console is full-width. All data and functionality are preserved: stat cards (Total / Critical / High / Medium / Low / Status), time-range + status + event-type filters, and the Recent Security Events feed. Admin-only; two links (Security Monitor → `/dashboard/security`, SIEM Console → `/monitoring/siem`) are appended to the bottom of the `/admin` panel's link grid in the existing card style. Evidence: `docs/parity/evidence/monitoring/05-dashboard-security-siem.png`, `06-admin-security-links.png`. |
+| `/profile` bio hint | "Bio supports basic HTML formatting for rich text display." | "Your bio is displayed as plain text." | Self-XSS: the bio is rendered as text (within threshold: desktop 0.06%, mobile 0.21%) |
+| `/profile` → Support Access tab | Generates / revokes a reusable support-login token | Same tab; the panel explains support never needs your session and links to `/support` | Session fixation: no shareable login token exists (the tab is kept so the tab bar wraps identically at 390px) |
+| `/login/forgot-password` intro | "…send you a link to reset your password. Email delivery is simulated…" | "…send you a code to reset your password. Each emailed code works once and expires." | Reset is Clerk's emailed one-time code, not a predictable link; worded to the same line count (desktop 0.10%, mobile 0.42%) |
+| `/admin/reviews` order | `createdAt desc` | `createdAt desc` (was creation time before the parity fix) | Same now; listed because the date column is volatile: both sides get fixed text, then a mask |
+
+## Google SSO (development instance)
+
+Google is enabled as a sign-in method on the **dev** Clerk instance (shared dev
+credentials). The custom `/login` and `/signup` forms render a "Continue with
+Google" / "Sign up with Google" button (above the email/password fields, with an
+"or" divider) that runs Clerk's `oauth_google` flow via
+`authenticateWithRedirect` → `/sso-callback` (`AuthenticateWithRedirectCallback`).
+OopsSec had **no** social login, so this is an intentional **branding/SSO
+deviation**: `/login` and `/signup` gain the Google button and divider, which
+shifts the form layout versus OopsSec. Both routes are therefore treated as
+deviations, not scored in the 37-route pass/fail; the rest of each page still
+matches. Email/password sign-in is unchanged, and admin is still granted
+server-side by `ADMIN_EMAIL`, so Google sign-in as the owner lands as admin and
+can open `/monitoring/siem`. No app-side MFA (any MFA stays on the Google
+account). Evidence: `docs/parity/evidence/monitoring/04-login-google-button.png`.
+Production needs its own Google OAuth app — see `docs/security/README.md`.
+
+## Partner API (`/partners`) — ported-and-secured
+
+OopsSec's `/partners` advertises a JWT partner API and publishes its RSA public
+key, while the token verifier also accepts `HS256` keyed off that public key
+(algorithm confusion) and authorizes solely on the token's `sub` claim (BOLA),
+leaking another supplier's orders (including a flag). RealSec keeps the marketing
+page's path and look but removes the exploitable API and the key material, and
+replaces the "try it" panels with a "contact us for partner access" placeholder.
+`app/partners/page.tsx` is marketing copy only and exposes no data; RealSec ships
+no `/api/partner/*` endpoint and no `/.well-known/*` key material. The footer's
+"Partner API" link, previously a 404, now resolves. Evidence:
+`docs/parity/evidence/partners/partners-secured.png`. This is an intentional
+deviation, not scored in the 37-route parity pass/fail.
+
+## Not ported (no RealSec route)
+
+**Pure CTF-only (no legitimate page to port):** flags, hints, hall of fame,
+player dashboard, `/vulnerabilities/*`, `/.git`, `/.mcp.json`, the Hugging
+Face mirror, `/api/mcp`, admin diagnostics, support access / support login,
+`/internal/*` (SSRF / open-redirect probes gated only by a request header or
+cookie), and the news feed (a hardcoded breach dump of emails + MD5 hashes).
+Each exists only to host a vulnerability or the CTF. See `docs/port-map.md`.
+
+**Ported-and-secured (legitimate page kept, vulnerable parts stripped):**
+`/monitoring` + `/monitoring/siem` (see the row above) and the Partner API
+(`/partners`, see the Partner section below). These keep the original's path
+and look but enforce real auth and remove the sensitive/exploitable parts.

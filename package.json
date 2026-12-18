@@ -23,7 +23,12 @@
     "deploy:vercel-env": "node scripts/deploy.mjs vercel-env-doppler",
     "typecheck": "tsc --noEmit",
     "test": "node --test scripts/*.test.mjs",
-    "build:runtime": "tsc -p packages/secure-vibe-runtime/tsconfig.json"
+    "build:runtime": "tsc -p packages/secure-vibe-runtime/tsconfig.json",
+    "seed:demo": "doppler run -- node scripts/realsec/seed-demo-users.mjs",
+    "seed:demo-logins": "doppler run -- node scripts/seed-demo-users.mjs",
+    "parity": "doppler run -- node scripts/parity/run.mjs",
+    "test:attacks": "node --import ./scripts/attacks/register.mjs --test --test-timeout=120000 --test-concurrency=1 scripts/attacks/*.test.mjs",
+    "test:attacks:oopssec": "TARGET=oopssec node --import ./scripts/attacks/register.mjs --test --test-timeout=120000 --test-concurrency=1 --test-name-pattern=\"\\[both\\]\" scripts/attacks/*.test.mjs"
   },
   "dependencies": {
     "@clerk/backend": "^3.30.0",
@@ -64,6 +69,7 @@
     "next": "^16.4.6",
     "next-mdx-remote": "^6.0.0",
     "next-themes": "^0.4.6",
+    "pdf-lib": "^1.17.1",
     "rate-limiter-flexible": "^11.0.0",
     "react": "^19.2.8",
     "react-day-picker": "^10.0.2",
@@ -105,8 +111,12 @@
     "@types/node": "^24.15.0",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "convex-test": "^0.0.76",
     "eslint": "^9.39.4",
     "eslint-config-next": "^16.4.6",
+    "pixelmatch": "^8.0.0",
+    "playwright": "^1.66.0",
+    "pngjs": "^7.0.0",
     "tailwindcss": "^4",
     "tw-animate-css": "^1.3.5",
     "typescript": "^5"

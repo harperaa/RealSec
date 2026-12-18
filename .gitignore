@@ -33,6 +33,8 @@ yarn-error.log*
 # env files (can opt-in for committing if needed)
 .env*
 !.env.example
+*.key
+secrets.json
 
 # doppler — per-developer marker pointing repo at a Doppler config (not secret, but local)
 .doppler.yaml
@@ -93,3 +95,9 @@ docs/DEPLOYMENT-DEV.md
 # repo may remove these two lines to share tracking.
 docs/security/pq-status.json
 docs/security/PQ-STATUS.md
+
+# Local-only reference clone of the vulnerable OopsSec Store (never commit or deploy)
+/reference/
+
+# Local scratch (parity runs, scripts output)
+/tmp/

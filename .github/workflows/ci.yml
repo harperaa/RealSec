@@ -151,6 +151,63 @@ jobs:
         if: github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && env.DOPPLER_TOKEN == ''
         run: npm run build
 
+  # ■■ Job 4b: Attack suite (one test per OopsSec challenge) ■■■■■■■■■■■
+  # scripts/attacks/: each test sends one OopsSec Store challenge's attack to
+  # RealSec and asserts the control blocks it (docs/security/scorecard.md).
+  # Convex- and source-level tests need no secrets and always run. HTTP-level
+  # tests need a running app, which needs secrets: with DOPPLER_TOKEN set they
+  # run against a production build on localhost; without it they are skipped
+  # with a notice, never silently. See docs/security/README.md.
+  attacks:
+    needs: [test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+      # Same rule as the build job: Dependabot and cross-repo PRs cannot read secrets.
+      SECRETS_READABLE: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    steps:
+      # Pinned to full commit SHAs, not tags (see the Doppler step in `build`).
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          check-latest: true
+          cache: 'npm'
+      - run: npm ci
+
+      - name: Attack suite, Convex and source level (no server)
+        run: npm run test:attacks
+
+      - name: Note — HTTP-level attack tests skipped (no DOPPLER_TOKEN)
+        if: env.SECRETS_READABLE != 'true' || env.DOPPLER_TOKEN == ''
+        run: |
+          echo "::notice title=HTTP attack tests skipped::No DOPPLER_TOKEN is readable in this run, so no app can be"
+          echo "::notice::started. The Convex- and source-level attack tests above ran; the 26 HTTP-level tests did not."
+
+      - name: Install Doppler CLI
+        if: env.SECRETS_READABLE == 'true' && env.DOPPLER_TOKEN != ''
+        uses: dopplerhq/cli-action@014df23b1329b615816a38eb5f473bb9000700b1 # v3
+      - name: Build
+        if: env.SECRETS_READABLE == 'true' && env.DOPPLER_TOKEN != ''
+        run: doppler run -- npm run build
+      - name: Start RealSec on localhost:3210
+        if: env.SECRETS_READABLE == 'true' && env.DOPPLER_TOKEN != ''
+        run: |
+          nohup doppler run -- npx next start -H localhost -p 3210 > next-start.log 2>&1 &
+          node scripts/parity/wait-ready.mjs http://localhost:3210/ 120
+      - name: Attack suite, all levels (HTTP tests must run)
+        if: env.SECRETS_READABLE == 'true' && env.DOPPLER_TOKEN != ''
+        env:
+          ATTACKS_REQUIRE_HTTP: '1'
+        run: doppler run -- npm run test:attacks
+      - name: Leak hunt (source, build output, live error responses)
+        if: env.SECRETS_READABLE == 'true' && env.DOPPLER_TOKEN != ''
+        run: doppler run -- node scripts/security/leak-hunt.mjs --http
+      - name: Server log on failure
+        if: failure() && env.SECRETS_READABLE == 'true' && env.DOPPLER_TOKEN != ''
+        run: tail -n 100 next-start.log || true
+
   # ■■ Job 5: Semgrep static analysis (runs immediately, in parallel) ■■
   # Deterministic per-PR version of the Semgrep pass the security-scanner agent
   # runs during /security-assessment. `p/default` is the registry's recommended

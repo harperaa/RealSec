@@ -27,6 +27,10 @@
       "types": "./dist/secrets.d.ts",
       "default": "./dist/secrets.js"
     },
+    "./securityLog": {
+      "types": "./dist/securityLog.d.ts",
+      "default": "./dist/securityLog.js"
+    },
     "./withCsrf": {
       "types": "./dist/withCsrf.d.ts",
       "default": "./dist/withCsrf.js"

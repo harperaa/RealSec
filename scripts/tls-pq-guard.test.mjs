@@ -16,7 +16,10 @@ const DOC = 'docs/security/POST-QUANTUM.md';
 
 // Directory names skipped anywhere in the tree, plus repo-relative paths.
 const SKIP_DIRS = new Set(['node_modules', '.git', '.next', 'dist', 'coverage', 'out', '.vercel', 'docs']);
-const SKIP_PATHS = new Set(['.claude/skills/pq-migrate/cookbook', SELF]);
+// pq-hybrid-evidence.test.mjs deliberately forces a classical `ecdhCurve` to
+// prove the legacy baseline fails the PQ bar; it is a demonstration of the
+// forbidden pattern, not production code, so it is skipped like SELF.
+const SKIP_PATHS = new Set(['.claude/skills/pq-migrate/cookbook', SELF, 'scripts/pq-hybrid-evidence.test.mjs']);
 
 const CODE_EXT = /\.(?:[cm]?[jt]sx?)$/;
 // Files that can carry NODE_OPTIONS or node-options besides code.

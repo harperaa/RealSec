@@ -20,7 +20,6 @@ import {
   IconUsers,
   IconBrandOpenai,
   IconShieldCheck,
-  IconSparkles,
 } from "@tabler/icons-react"
 
 import { NavDocuments } from "@/app/dashboard/nav-documents"
@@ -52,11 +51,6 @@ const data = {
       title: "Dashboard",
       url: "/dashboard",
       icon: IconDashboard,
-    },
-    {
-      title: "Payment gated",
-      url: "/dashboard/payment-gated",
-      icon: IconSparkles,
     },
     // modules:nav — content modules add their links here; add your own pages too
   ],

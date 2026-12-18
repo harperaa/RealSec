@@ -106,8 +106,25 @@ export async function userByEmail(ctx: QueryCtx, email: string) {
 }
 
 /**
- * True when the stored user row is the admin: its email matches ADMIN_EMAIL
- * (case-insensitive) and Clerk has not reported that email as unverified.
+ * Parse ADMIN_EMAIL into the set of admin addresses (lower-cased).
+ *
+ * ADMIN_EMAIL is usually a single address, but accepts a comma- or
+ * whitespace-separated list so a deployment can grant admin to more than one
+ * account (e.g. the owner plus a seeded demo admin) without a code change. A
+ * single address with no separator yields a one-element set, so the common
+ * case is unchanged.
+ */
+function adminEmails(adminEmail: string): string[] {
+  return adminEmail
+    .split(/[,\s]+/)
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+/**
+ * True when the stored user row is an admin: its email is one of ADMIN_EMAIL's
+ * addresses (case-insensitive) and Clerk has not reported that email as
+ * unverified.
  *
  * emailVerified === false (unverified, or no primary email) never grants admin.
  * emailVerified === undefined only occurs on rows written before the field
@@ -119,7 +136,7 @@ function isAdminUser(
   adminEmail: string,
 ): boolean {
   if (!user?.email) return false;
-  if (user.email.toLowerCase() !== adminEmail.toLowerCase()) return false;
+  if (!adminEmails(adminEmail).includes(user.email.toLowerCase())) return false;
   if (user.emailVerified === false) return false;
   if (user.emailVerified === undefined) {
     console.warn(
