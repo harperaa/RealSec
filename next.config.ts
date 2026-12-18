@@ -8,6 +8,13 @@ const nextConfig: NextConfig = {
     // future default change can't silently alter how images are served.
     qualities: [75],
     minimumCacheTTL: 14400,
+    // Exactly two remote image hosts: the Unsplash catalogue photos the
+    // OopsSec seed uses, and Convex file storage for admin-uploaded product
+    // images (served from the Convex origin, never from the app origin).
+    remotePatterns: [
+      { protocol: "https", hostname: "images.unsplash.com" },
+      { protocol: "https", hostname: "*.convex.cloud", pathname: "/api/storage/**" },
+    ],
   },
 };
 

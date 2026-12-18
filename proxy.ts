@@ -46,7 +46,7 @@ async function getHandler() {
     // forms live inside js.stripe.com iframes, which this policy doesn't govern.
     response.headers.set(
       'Content-Security-Policy',
-      `default-src 'self'; script-src 'self' 'unsafe-inline'${unsafeEval} ${clerkDomain} https://js.stripe.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; connect-src 'self' ${clerkDomain} ${convexDomain} ${convexWss} https://api.stripe.com https://clerk-telemetry.com https://challenges.cloudflare.com; frame-src 'self' ${clerkDomain} https://js.stripe.com https://hooks.stripe.com; img-src 'self' data: https:; worker-src blob:; base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none';`
+      `default-src 'self'; script-src 'self' 'unsafe-inline'${unsafeEval} ${clerkDomain} https://js.stripe.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; connect-src 'self' ${clerkDomain} ${convexDomain} ${convexWss} https://api.stripe.com https://clerk-telemetry.com https://challenges.cloudflare.com; frame-src 'self' ${clerkDomain} https://js.stripe.com https://hooks.stripe.com https://www.youtube.com; img-src 'self' data: blob: https://images.unsplash.com https://img.clerk.com ${convexDomain};worker-src blob:; base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none';`
     )
 
     if (isProtectedRoute(req)) {

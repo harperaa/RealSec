@@ -1,25 +1,22 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Poppins } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 
 import { ClerkProvider } from '@clerk/nextjs'
 import ConvexClientProvider from '@/components/ConvexClientProvider'
+import VisitorTracker from "./components/VisitorTracker";
 
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const poppins = Poppins({
+  weight: ["100", "200", "300", "400", "500", "600", "700", "800", "900"],
   subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+  variable: "--font-poppins",
 });
 
 export const metadata: Metadata = {
-  title: process.env.NEXT_PUBLIC_SITE_NAME || "More Secure Starter",
-  description: process.env.NEXT_PUBLIC_SITE_NAME ||"A production-ready SaaS starter with Next.js 15, Clerk, Convex, and comprehensive security features",
+  title: "OSS – OopsSec Store",
+  description:
+    "RealSec: a secure rebuild of the OopsSec Store e-commerce app on Secure Vibe Coding OS.",
 };
 
 export default function RootLayout({
@@ -30,7 +27,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased overscroll-none`}
+        className={`${poppins.variable} font-poppins antialiased`}
       >
         <ThemeProvider
           attribute="class"
@@ -41,6 +38,7 @@ export default function RootLayout({
           <ClerkProvider>
             <ConvexClientProvider>
               {children}
+              <VisitorTracker />
             </ConvexClientProvider>
           </ClerkProvider>
         </ThemeProvider>

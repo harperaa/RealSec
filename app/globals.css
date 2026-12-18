@@ -86,7 +86,30 @@
 }
 
 @theme inline {
-  --font-sans: var(--font-sans);
+  /* RealSec store (OopsSec Store visual parity): Poppins + green palette. */
+  --font-sans: var(--font-poppins);
+  --color-primary-50: #f0fdf4;
+  --color-primary-100: #dcfce7;
+  --color-primary-200: #bbf7d0;
+  --color-primary-300: #86efac;
+  --color-primary-400: #4ade80;
+  --color-primary-500: #22c55e;
+  --color-primary-600: #16a34a;
+  --color-primary-700: #15803d;
+  --color-primary-800: #166534;
+  --color-primary-900: #14532d;
+  --color-primary-950: #052e16;
+  --color-secondary-50: #ecfdf5;
+  --color-secondary-100: #d1fae5;
+  --color-secondary-200: #a7f3d0;
+  --color-secondary-300: #6ee7b7;
+  --color-secondary-400: #34d399;
+  --color-secondary-500: #10b981;
+  --color-secondary-600: #059669;
+  --color-secondary-700: #047857;
+  --color-secondary-800: #065f46;
+  --color-secondary-900: #064e3b;
+  --color-secondary-950: #022c22;
   --font-mono: var(--font-mono);
   --font-serif: var(--font-serif);
 
@@ -149,8 +172,15 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* Store body colours and font match the OopsSec Store (cream / near-black, Poppins). */
   body {
-    @apply bg-background text-foreground;
+    background: #fef9f3;
+    color: #1a1a1a;
+    font-family: var(--font-poppins), "Poppins", sans-serif;
+  }
+  .dark body {
+    background: #1a1a1a;
+    color: #fef9f3;
   }
 }
 

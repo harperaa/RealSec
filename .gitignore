@@ -96,3 +96,6 @@ docs/security/PQ-STATUS.md
 
 # Local-only reference clone of the vulnerable OopsSec Store (never commit or deploy)
 /reference/
+
+# Local scratch (parity runs, scripts output)
+/tmp/
