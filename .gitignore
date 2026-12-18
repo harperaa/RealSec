@@ -93,3 +93,6 @@ docs/DEPLOYMENT-DEV.md
 # repo may remove these two lines to share tracking.
 docs/security/pq-status.json
 docs/security/PQ-STATUS.md
+
+# Local-only reference clone of the vulnerable OopsSec Store (never commit or deploy)
+/reference/
