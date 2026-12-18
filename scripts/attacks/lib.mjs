@@ -161,7 +161,10 @@ export async function httpSkip() {
   serverCheck ??= fetch(`${BASE_URL}/`, { signal: AbortSignal.timeout(15_000), redirect: "manual" })
     .then((r) => (r.status < 500 ? false : `RealSec at ${BASE_URL} answered ${r.status}`))
     .catch(() => `RealSec is not running at ${BASE_URL} (start it with npm run dev:doppler)`);
-  return serverCheck;
+  const reason = await serverCheck;
+  // CI sets this when it started a server: a dead server must fail, not skip.
+  if (reason && process.env.ATTACKS_REQUIRE_HTTP === "1") throw new Error(`HTTP tests required but ${reason}`);
+  return reason;
 }
 
 /** Reason to skip tests that need a Clerk session, or `false`. */
