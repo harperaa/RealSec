@@ -44,6 +44,31 @@ diff measures layout, not volatile data:
 | `/login/forgot-password` intro | "…send you a link to reset your password. Email delivery is simulated…" | "…send you a code to reset your password. Each emailed code works once and expires." | Reset is Clerk's emailed one-time code, not a predictable link; worded to the same line count (desktop 0.10%, mobile 0.42%) |
 | `/admin/reviews` order | `createdAt desc` | `createdAt desc` (was creation time before the parity fix) | Same now; listed because the date column is volatile: both sides get fixed text, then a mask |
 
+## Google SSO (development instance, no parity impact)
+
+Google is enabled as a sign-in method on the **dev** Clerk instance (shared dev
+credentials). It does **not** change any parity route: the in-app `/login` and
+`/signup` are custom forms matching OopsSec's email/password pages and render no
+Google button; "Continue with Google" appears only on Clerk's hosted sign-in
+page (the account portal protected routes redirect to). Admin is still granted
+server-side by `ADMIN_EMAIL`, so Google sign-in as the owner lands as admin, and
+email/password admin keeps working. No app-side MFA. Production needs its own
+Google OAuth app — see `docs/security/README.md`.
+
+## Partner API (`/partners`) — ported-and-secured
+
+OopsSec's `/partners` advertises a JWT partner API and publishes its RSA public
+key, while the token verifier also accepts `HS256` keyed off that public key
+(algorithm confusion) and authorizes solely on the token's `sub` claim (BOLA),
+leaking another supplier's orders (including a flag). RealSec keeps the marketing
+page's path and look but removes the exploitable API and the key material, and
+replaces the "try it" panels with a "contact us for partner access" placeholder.
+`app/partners/page.tsx` is marketing copy only and exposes no data; RealSec ships
+no `/api/partner/*` endpoint and no `/.well-known/*` key material. The footer's
+"Partner API" link, previously a 404, now resolves. Evidence:
+`docs/parity/evidence/partners/partners-secured.png`. This is an intentional
+deviation, not scored in the 37-route parity pass/fail.
+
 ## Not ported (no RealSec route)
 
 **Pure CTF-only (no legitimate page to port):** flags, hints, hall of fame,

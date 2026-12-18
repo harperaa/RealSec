@@ -41,6 +41,33 @@ email-verification and bypass status (status fields only), and
 `scripts/clerk-dev-signin-check.mjs` signs every demo user in through `/login`,
 each in a fresh cookie-less browser, and fails on any code prompt.
 
+## Google SSO (development instance)
+
+Google is enabled as a sign-in method on the **development** Clerk instance
+(`oauth_google`, verified via Clerk's environment API). Development Clerk
+instances use Clerk's **shared Google OAuth credentials**, so no Google Cloud
+OAuth client is needed for dev and there is nothing to paste.
+
+Where it appears: RealSec's in-app `/login` and `/signup` are custom
+`useSignIn`/`useSignUp` forms styled to match OopsSec's email/password pages, so
+they deliberately do **not** render a Google button (adding one would break
+parity, since OopsSec has no social login). "Continue with Google" appears on
+Clerk's **hosted** sign-in page — the account portal that `proxy.ts` redirects to
+when a signed-out user opens a protected route (e.g. `/dashboard` or
+`/monitoring`; see `docs/parity/evidence/monitoring/03-anonymous-redirected.png`).
+The owner signs in there with Google. Google returns a verified email, so signing
+in as `harperaa@gmail.com` lands with **admin** access, granted server-side by
+`ADMIN_EMAIL` exactly like email/password admin sign-in — which keeps working
+unchanged. There is **no app-side MFA**: any MFA stays on the Google account.
+
+**Production needs its own Google OAuth app.** Clerk's shared development
+credentials only work on `*.accounts.dev` dev instances and must not be used in
+production. For a production instance, create a Google Cloud OAuth 2.0 client
+(authorized redirect URI from the Clerk dashboard → **User & authentication →
+Social connections → Google**) and paste its Client ID and secret there. The
+deploy flow (`/deploy-to-prod`) does not configure Google automatically; it is a
+one-time owner step in the Clerk dashboard. See `docs/parity/DEVIATIONS.md`.
+
 ## Attack suite
 
 `scripts/attacks/NN-<challenge>.test.mjs`, one `node:test` file per OopsSec
