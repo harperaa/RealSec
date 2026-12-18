@@ -232,19 +232,30 @@ test("no OSS{ / credential / token / cookie / local path in the data — curl AN
 test("a cell carries an image ONLY when it is a real application-UI screenshot; API-level cells have none", () => {
   assert.ok(allCells.length >= 100, `expected a rich matrix, got ${allCells.length} cells`);
   for (const cell of allCells) {
-    const isRendered = /^Rendered page\b/.test(cell.output);
     if (cell.shot) {
       // Owner rule: an image is only ever a screenshot of the live app UI the
-      // actor sees — marked by a "Rendered page …" output and flagged uiView.
+      // actor sees — flagged uiView by the capture, which never screenshots a
+      // curl/terminal/response body. The shot may sit ALONGSIDE the curl +
+      // response text (a combined cell) or be a pure page-navigation cell.
       assert.equal(cell.uiView, true, `${cell.slot} has a shot but is not flagged uiView`);
-      assert.ok(isRendered, `${cell.slot} has a shot but its output is not a rendered app page: ${cell.output.slice(0, 40)}`);
       assert.ok(cell.shot.startsWith("/security/scorecard/"), `bad shot path ${cell.shot}`);
       assert.ok(fs.existsSync(path.join(ROOT, "public", cell.shot)), `missing committed image ${cell.shot}`);
     } else {
       // No screenshot of a curl command, terminal output or a response body.
       assert.equal(cell.uiView, false, `${cell.slot} has no shot but is flagged uiView`);
-      assert.ok(!isRendered, `${cell.slot} claims a rendered page but carries no shot`);
     }
+  }
+});
+
+test("curl + response text ALWAYS stay — a UI cell keeps them even when it also has a screenshot", () => {
+  // The owner rule: curl + result text stay as text for BOTH sites in every
+  // cell; a UI screenshot is ADDED where the product has a page. So at least
+  // some UI cells carry a real response (not a bare "Rendered page" note).
+  const combined = allCells.filter((c) => c.shot && c.curl && !/^Rendered page\b/.test(c.output));
+  assert.ok(combined.length > 0, "expected combined cells with both a response body AND a UI screenshot");
+  for (const c of combined) {
+    assert.ok(c.curl.length > 0, "combined cell must keep its curl text");
+    assert.ok(c.output.length > 0, "combined cell must keep its response text");
   }
 });
 
@@ -254,10 +265,9 @@ test("no committed scorecard image is orphaned — every .jpg is a referenced UI
   for (const c of data.challenges) if (c.siem && c.siem.shot) referenced.add(path.basename(c.siem.shot));
   const onDisk = fs.existsSync(SHOTS_DIR) ? fs.readdirSync(SHOTS_DIR).filter((f) => f.endsWith(".jpg")) : [];
   for (const f of onDisk) assert.ok(referenced.has(f), `orphaned committed image (not referenced by any UI cell or SIEM panel): ${f}`);
-  // Exactly the UI cell shots (5: the rendered-page cells) plus the single SIEM
-  // admin-dashboard shot remain; the 99 curl/response panels were removed.
+  // Every committed image is a real UI/SIEM screenshot; no curl/response panels.
   const uiShots = allCells.filter((c) => c.shot).length;
-  assert.equal(uiShots, 5, `expected exactly 5 application-UI cell shots, got ${uiShots}`);
+  assert.ok(uiShots >= 5, `expected application-UI cell shots, got ${uiShots}`);
   assert.equal(onDisk.length, referenced.size, "committed images and referenced shots must match 1:1");
 });
 
