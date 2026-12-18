@@ -1,0 +1,49 @@
+import { isClerkAPIResponseError } from "@clerk/nextjs/errors";
+
+/** Input styling shared by the store's auth forms (OopsSec markup). */
+export const INPUT_CLASS =
+  "mt-2 block w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-slate-900 placeholder-slate-400 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-100 dark:placeholder-slate-500 dark:focus:border-primary-400 dark:focus:ring-primary-400";
+
+export const LABEL_CLASS = "block text-sm font-medium text-slate-700 dark:text-slate-300";
+
+export const BUTTON_CLASS =
+  "w-full cursor-pointer rounded-lg bg-primary-600 px-4 py-3 font-semibold text-white transition-colors hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-primary-500 dark:hover:bg-primary-600";
+
+export const LINK_CLASS =
+  "text-sm font-medium text-primary-600 hover:text-primary-500 dark:text-primary-400 dark:hover:text-primary-300";
+
+/** One message for every credential failure, so the form never reveals which accounts exist. */
+export const INVALID_CREDENTIALS = "Invalid email or password";
+
+/**
+ * Open-redirect guard for `?redirect=`. Only same-origin relative paths are
+ * allowed: must start with a single "/", must not start with "//" or "/\"
+ * (protocol-relative / backslash tricks), and must not contain control
+ * characters. Anything else is ignored.
+ */
+export function safeRedirect(value: string | null | undefined): string | null {
+  if (!value || typeof value !== "string") return null;
+  if (value.length > 2048) return null;
+  if (!value.startsWith("/")) return null;
+  if (value.startsWith("//") || value.startsWith("/\\")) return null;
+  if (/[\u0000-\u001f\u007f\\]/.test(value)) return null;
+  try {
+    const url = new URL(value, "https://realsec.invalid");
+    if (url.origin !== "https://realsec.invalid") return null;
+    return url.pathname + url.search + url.hash;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Message for a Clerk error outside the login form (sign-up, password reset):
+ * Clerk's own user-facing text, else the generic fallback.
+ */
+export function clerkMessage(error: unknown, fallback = "An error occurred. Please try again."): string {
+  if (isClerkAPIResponseError(error)) {
+    const first = error.errors[0];
+    return first?.longMessage || first?.message || fallback;
+  }
+  return fallback;
+}
