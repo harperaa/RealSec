@@ -48,17 +48,29 @@ Google is enabled as a sign-in method on the **development** Clerk instance
 instances use Clerk's **shared Google OAuth credentials**, so no Google Cloud
 OAuth client is needed for dev and there is nothing to paste.
 
-Where it appears: RealSec's in-app `/login` and `/signup` are custom
-`useSignIn`/`useSignUp` forms styled to match OopsSec's email/password pages, so
-they deliberately do **not** render a Google button (adding one would break
-parity, since OopsSec has no social login). "Continue with Google" appears on
-Clerk's **hosted** sign-in page — the account portal that `proxy.ts` redirects to
-when a signed-out user opens a protected route (e.g. `/dashboard` or
-`/monitoring`; see `docs/parity/evidence/monitoring/03-anonymous-redirected.png`).
-The owner signs in there with Google. Google returns a verified email, so signing
-in as `harperaa@gmail.com` lands with **admin** access, granted server-side by
+Where it appears: RealSec's in-app `/login` and `/signup` custom
+`useSignIn`/`useSignUp` forms render a "Continue with Google" button (above the
+email/password fields) that calls `signIn.authenticateWithRedirect({ strategy:
+"oauth_google", redirectUrl: "/sso-callback", redirectUrlComplete: … })`; the
+`/sso-callback` route (`AuthenticateWithRedirectCallback`) completes the flow. It
+is also available on Clerk's hosted sign-in page (the account portal protected
+routes redirect to). Google returns a verified email, so signing in as
+`harperaa@gmail.com` lands with **admin** access, granted server-side by
 `ADMIN_EMAIL` exactly like email/password admin sign-in — which keeps working
 unchanged. There is **no app-side MFA**: any MFA stays on the Google account.
+Adding the button shifts `/login` and `/signup` layout versus OopsSec (which has
+no social login), an intentional deviation recorded in
+`docs/parity/DEVIATIONS.md`.
+
+**Owner step to complete a real Google sign-in.** The headless tooling cannot
+drive Google's consent screen, so verify it manually: in a fresh browser open
+`/login`, click **Continue with Google**, and sign in as `harperaa@gmail.com`.
+You should land signed in (admin) and be able to open `/monitoring/siem`. If the
+button returns to `/login` with an error instead, the dev instance's Google
+connection needs credentials: Clerk dashboard → **(dev instance) → User &
+authentication → SSO connections → Google** → either keep "Use Clerk development
+credentials" enabled, or paste a Google Cloud OAuth client ID + secret and add
+the redirect URI Clerk shows there. No other app change is needed.
 
 **Production needs its own Google OAuth app.** Clerk's shared development
 credentials only work on `*.accounts.dev` dev instances and must not be used in

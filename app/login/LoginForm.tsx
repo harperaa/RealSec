@@ -7,6 +7,7 @@ import { useSignIn } from "@clerk/nextjs/legacy";
 import { useConvexAuth, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import CopyButton from "./CopyButton";
+import { GoogleButton } from "./GoogleButton";
 import { DEMO_CREDENTIALS, SHOW_DEMO_CREDENTIALS } from "./authShared";
 import {
   BUTTON_CLASS,
@@ -61,6 +62,17 @@ export default function LoginForm() {
     }
     await setActive({ session: sessionId });
     setSignedIn(true);
+  };
+
+  const handleGoogle = () => {
+    if (!isLoaded || !signIn) return;
+    // Clerk takes over the page: it bounces to Google, then back to
+    // /sso-callback, which completes sign-in and navigates to redirectUrlComplete.
+    void signIn.authenticateWithRedirect({
+      strategy: "oauth_google",
+      redirectUrl: "/sso-callback",
+      redirectUrlComplete: redirect ?? "/",
+    });
   };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
@@ -168,6 +180,7 @@ export default function LoginForm() {
           </p>
         </>
       )}
+      <GoogleButton onClick={handleGoogle} disabled={!isLoaded || isLoading || signedIn} />
       <div>
         <label htmlFor="email" className={LABEL_CLASS}>
           Email

@@ -44,16 +44,22 @@ diff measures layout, not volatile data:
 | `/login/forgot-password` intro | "…send you a link to reset your password. Email delivery is simulated…" | "…send you a code to reset your password. Each emailed code works once and expires." | Reset is Clerk's emailed one-time code, not a predictable link; worded to the same line count (desktop 0.10%, mobile 0.42%) |
 | `/admin/reviews` order | `createdAt desc` | `createdAt desc` (was creation time before the parity fix) | Same now; listed because the date column is volatile: both sides get fixed text, then a mask |
 
-## Google SSO (development instance, no parity impact)
+## Google SSO (development instance)
 
 Google is enabled as a sign-in method on the **dev** Clerk instance (shared dev
-credentials). It does **not** change any parity route: the in-app `/login` and
-`/signup` are custom forms matching OopsSec's email/password pages and render no
-Google button; "Continue with Google" appears only on Clerk's hosted sign-in
-page (the account portal protected routes redirect to). Admin is still granted
-server-side by `ADMIN_EMAIL`, so Google sign-in as the owner lands as admin, and
-email/password admin keeps working. No app-side MFA. Production needs its own
-Google OAuth app — see `docs/security/README.md`.
+credentials). The custom `/login` and `/signup` forms render a "Continue with
+Google" / "Sign up with Google" button (above the email/password fields, with an
+"or" divider) that runs Clerk's `oauth_google` flow via
+`authenticateWithRedirect` → `/sso-callback` (`AuthenticateWithRedirectCallback`).
+OopsSec had **no** social login, so this is an intentional **branding/SSO
+deviation**: `/login` and `/signup` gain the Google button and divider, which
+shifts the form layout versus OopsSec. Both routes are therefore treated as
+deviations, not scored in the 37-route pass/fail; the rest of each page still
+matches. Email/password sign-in is unchanged, and admin is still granted
+server-side by `ADMIN_EMAIL`, so Google sign-in as the owner lands as admin and
+can open `/monitoring/siem`. No app-side MFA (any MFA stays on the Google
+account). Evidence: `docs/parity/evidence/monitoring/04-login-google-button.png`.
+Production needs its own Google OAuth app — see `docs/security/README.md`.
 
 ## Partner API (`/partners`) — ported-and-secured
 

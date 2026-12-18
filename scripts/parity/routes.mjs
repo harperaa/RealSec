@@ -41,13 +41,8 @@ export const ROUTES = [
   { name: "support", path: "/support" },
   { name: "ai-assistant", path: "/support/ai-assistant" },
   { name: "live", path: "/live", mask: ["iframe"] },
-  {
-    name: "login",
-    path: "/login",
-    deviation:
-      "OopsSec's login card prints a demo customer's email and plaintext password (hardcoded credentials, the entry point of its brute-force / weak-hashing challenges). RealSec omits that box; the rest of the card is identical.",
-  },
-  { name: "signup", path: "/signup" },
+  { name: "login", path: "/login", note: "demo-credentials box ported (NEXT_PUBLIC_SHOW_DEMO_CREDENTIALS)", deviation: "Google SSO button + 'or' divider added to the custom form (OopsSec has no social login), which shifts the layout; demo box ported" },
+  { name: "signup", path: "/signup", deviation: "Google SSO button + 'or' divider added to the custom form (OopsSec has no social login), which shifts the layout" },
   { name: "forgot-password", path: "/login/forgot-password" },
   { name: "reset-password", path: "/login/reset-password" },
   { name: "not-found", path: "/this-page-does-not-exist" },
@@ -88,7 +83,27 @@ export const ROUTES = [
   // ----------------------------------------------------------------- admin
   { name: "admin", path: "/admin", as: "admin" },
   { name: "admin-products", path: "/admin/products", as: "admin" },
-  { name: "admin-analytics", path: "/admin/analytics", as: "admin", mask: ["table tbody", "ul li"] },
+  {
+    name: "admin-analytics",
+    path: "/admin/analytics",
+    as: "admin",
+    // The visit counts, Top-IP list length and Recent-Visits row count all come
+    // from each site's own seed, so the page height (and everything below it)
+    // differs. Clip the two volatile cards to a fixed height on both sides so
+    // the layout height matches, then mask their contents and the stat numbers.
+    steps: async (page) => {
+      await page.evaluate(() => {
+        const card = (t) =>
+          [...document.querySelectorAll("h2")].find((h) => h.textContent?.includes(t))?.closest("div.rounded-2xl");
+        const ip = card("Top IP Addresses")?.querySelector(".space-y-3");
+        if (ip) Object.assign(ip.style, { maxHeight: "260px", overflow: "hidden" });
+        const rv = card("Recent Visits")?.querySelector(".overflow-x-auto");
+        if (rv) Object.assign(rv.style, { maxHeight: "280px", overflow: "hidden" });
+      });
+    },
+    mask: ["table tbody", ".space-y-3", "p.text-3xl"],
+    note: "clip + mask seed-dependent analytics (visit counts, IPs, recent visits)",
+  },
   { name: "admin-documents", path: "/admin/documents", as: "admin" },
   {
     name: "admin-reviews",

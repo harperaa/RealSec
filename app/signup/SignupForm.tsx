@@ -4,6 +4,7 @@ import { useState, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useSignUp } from "@clerk/nextjs/legacy";
 import { BUTTON_CLASS, INPUT_CLASS, LABEL_CLASS, clerkMessage } from "../login/authShared";
+import { GoogleButton } from "../login/GoogleButton";
 
 /** Clerk's default minimum; Clerk also rejects known-breached passwords. */
 const MIN_PASSWORD_LENGTH = 8;
@@ -23,6 +24,15 @@ export default function SignupForm() {
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const router = useRouter();
+
+  const handleGoogle = () => {
+    if (!isLoaded || !signUp) return;
+    void signUp.authenticateWithRedirect({
+      strategy: "oauth_google",
+      redirectUrl: "/sso-callback",
+      redirectUrlComplete: "/",
+    });
+  };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -109,6 +119,7 @@ export default function SignupForm() {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
+      <GoogleButton onClick={handleGoogle} disabled={!isLoaded || isLoading} label="Sign up with Google" />
       <div>
         <label htmlFor="email" className={LABEL_CLASS}>
           Email
