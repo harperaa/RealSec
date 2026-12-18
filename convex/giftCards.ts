@@ -48,7 +48,8 @@ export const listMine = query({
 /**
  * Send a gift card. Email delivery is simulated (no mail service is wired up),
  * so the code is returned once to the authenticated buyer; only its SHA-256 is
- * stored.
+ * stored. The card is created unpaid and cannot be redeemed until markPaid
+ * records a confirmed payment.
  */
 export const create = action({
   args: { amount: v.number(), recipientEmail: v.string(), message: v.optional(v.string()) },
@@ -116,11 +117,28 @@ export const redeem = mutation({
       return { success: false as const, error: "Invalid or already redeemed gift card code" };
     if (found.buyerId === user._id)
       return { success: false as const, error: "You cannot redeem a gift card you sent yourself" };
+    // Only the holder of a real code gets here, so this answer is no oracle.
+    if (found.paidAt === undefined)
+      return { success: false as const, error: "This gift card is not active yet: its payment has not been confirmed" };
     const now = Date.now();
     await ctx.db.patch(found._id, { status: "REDEEMED", redeemedAt: now, redeemedById: user._id });
     const balance = roundMoney((user.creditBalance ?? 0) + found.amount);
     await ctx.db.patch(user._id, { creditBalance: balance });
     return { success: true as const, amount: found.amount, balance };
+  },
+});
+
+/**
+ * Activate a card once its payment is confirmed. Internal only: no client can
+ * call it. A payment provider's verified webhook (or an operator via the
+ * Convex dashboard) calls it; no payment provider is wired up yet.
+ */
+export const markPaid = internalMutation({
+  args: { id: v.id("giftCards") },
+  handler: async (ctx, { id }) => {
+    const card = await ctx.db.get(id);
+    if (!card) fail("Gift card not found");
+    if (card.paidAt === undefined) await ctx.db.patch(id, { paidAt: Date.now() });
   },
 });
 

@@ -157,6 +157,9 @@ export default defineSchema({
       status: v.union(v.literal("PENDING"), v.literal("REDEEMED")),
       buyerId: v.id("users"),
       createdAt: v.number(),
+      // Set only by giftCards.markPaid (internal: payment webhook or dashboard).
+      // Unpaid cards cannot be redeemed, so no store credit is minted for free.
+      paidAt: v.optional(v.number()),
       redeemedAt: v.optional(v.number()),
       redeemedById: v.optional(v.id("users")),
     })

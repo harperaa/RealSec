@@ -170,6 +170,9 @@ export default function GiftCardsClient() {
                         {lastSent.code}
                       </span>
                     </p>
+                    <p className="mt-2 text-sm text-green-800 dark:text-green-200">
+                      The card can be redeemed once its payment is confirmed.
+                    </p>
                   </div>
                 )}
 
