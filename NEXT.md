@@ -22,6 +22,20 @@ account; there is no app-side MFA.
 
 ---
 
+## Live dev deployment
+
+The branch is deployed (dev keys) at **https://realsec.vercel.app** — Vercel
+project **`allen-harper/realsec`** (personal hobby account, free). I deployed the
+branch's code via the Vercel CLI (no `main` push, **not merged**). Smoke-tested:
+home/login/products/cart/partners 200; `/admin` client-gated; `/dashboard`,
+`/dashboard/security`, `/monitoring/siem` 307 → Clerk sign-in for browsers;
+`/monitoring/internal-status` 404. **Vercel Deployment Protection is OFF**
+(public dev demo). If you'd rather this live under a different Vercel team
+(`harperaas-projects`, `msw-lab`), delete `allen-harper/realsec` and re-run the
+deploy there — nothing else depends on the scope.
+
+---
+
 Status 2026-12-18: port, visual parity (both widths), attack suite, two-site
 scorecard, leak hunt, security assessment, the admin-only SIEM console, Google
 SSO buttons, the ported-and-stripped Partner page, the post-quantum bonus test,
