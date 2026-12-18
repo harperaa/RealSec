@@ -7,6 +7,30 @@
 | [assessment-summary.md](assessment-summary.md) | `/security-assessment` results for this branch and what was fixed |
 | `SECURITY_ARCHITECTURE.md`, `OWASP_TOP_10_ASSESSMENT.md`, `AUDIT_LOGGING.md`, `POST-QUANTUM.md` | Secure Vibe Coding OS baseline docs |
 
+## Demo users and the login box
+
+`/login` shows a demo-credentials box (`alice@example.com` / `iloveduck`) gated
+by `NEXT_PUBLIC_SHOW_DEMO_CREDENTIALS` — on for local and the dev preview, off by
+default so production hides it. These are throwaway **public** demo credentials
+for demo data only.
+
+`scripts/seed-demo-users.mjs` seeds the demo users (alice, bob, vis.bruta and an
+admin) in the **development** Clerk instance with the same emails and passwords
+OopsSec seeds, read from the local OopsSec reference clone at runtime (never
+printed). Clerk stores and hashes the passwords; nothing in Convex holds a
+password or a hash. Admin is granted only server-side from `ADMIN_EMAIL` + a
+verified email, never a client-writable field. The script needs the gitignored
+`reference/` clone and fails clearly without it, so it never runs in CI.
+
+**Dev-only password policy.** OopsSec's demo passwords are deliberately weak and
+appear in public breach lists, so Clerk's breached-password (HIBP) check rejects
+them at sign-in. `scripts/clerk-dev-disable-hibp.mjs` turns HIBP **off on the
+development instance only** (it refuses any non-`sk_test_` key). **Production must
+keep HIBP on** — real sign-ups and sign-ins there go through the full strength and
+breach checks. A fresh browser may still hit Clerk's new-device email
+verification, which is normal Clerk protection and unrelated to the demo
+passwords.
+
 ## Attack suite
 
 `scripts/attacks/NN-<challenge>.test.mjs`, one `node:test` file per OopsSec

@@ -19,12 +19,18 @@ diff measures layout, not volatile data:
   numbers with `ORD-000`, because the two databases number orders differently.
 - Volatile regions are painted over identically on both sides: the YouTube
   iframe, analytics tables, review dates, supplier rows.
+- **Store name.** The store is branded "RealSec" so the owner can tell the two
+  sites apart at a glance (owner decision). This is an intended difference, so
+  the name's own bounding boxes are masked identically on both sides before the
+  diff — the header/footer wordmark and any heading that contains the store
+  name — leaving the rest of every page to be compared. The mask is named per
+  route in `scripts/parity/routes.mjs`.
 
 ## Deliberate differences
 
 | Page / flow | OopsSec | RealSec | Why |
 |---|---|---|---|
-| `/login` | Box listing a demo customer email and password | No credential box | Hardcoded credentials are one of the things the brief forbids copying (and they feed the brute-force vulnerability) |
+| `/login` demo box | Box listing a demo customer email and password | **Ported** — same box, same wording, same `alice@example.com` / `iloveduck` | Owner decision: the demo-credentials box is a demo feature, not the vulnerability. Gated behind `NEXT_PUBLIC_SHOW_DEMO_CREDENTIALS` (on for local and the dev preview, off by default so production hides it). The account is a seeded demo **customer**; the admin account is never shown. The only non-visual differences are server-side: sign-in is Clerk (hashed passwords, lockout), and to accept the exact breached demo password the **dev** Clerk instance has the HIBP check turned off (`scripts/clerk-dev-disable-hibp.mjs`); production keeps HIBP on. See `docs/security/README.md`. |
 | Footer | `v2.26.1 · build 982676c` from a committed `HEAD_COMMIT` | `v<app version> · build <Vercel SHA or "local">` | OopsSec's build id comes from its exposed-`.git` setup |
 | Footer CTF links (Flags, Player Dashboard, Hall of Fame, Partner API, News, Roadmap) | Live CTF pages | Same links; the pages are not ported, so they 404 | Kept for visual parity; the pages exist only for the CTF |
 | `/gift-cards` after sending | "emailed to …" | "created for …" plus the code, shown once | RealSec sends no email; the code is generated with a CSPRNG and only its hash is stored, so the buyer gets it once to pass on |
