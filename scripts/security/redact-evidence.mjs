@@ -39,6 +39,15 @@ export function redactEvidence(input) {
     .replace(/https?:\/\/127\.0\.0\.1:3210/g, "$REALSEC")
     .replace(/https?:\/\/[a-z0-9-]+\.convex\.cloud/g, "$REALSEC_CONVEX");
 
+  // IP addresses (v4, compressed v6, ::1 loopback) and browser user-agents that
+  // appear in captured analytics / visit-log HTTP output. Runs AFTER the host
+  // rules above so localhost:3210/3211 keep their $REALSEC/$OOPSSEC placeholders.
+  s = s
+    .replace(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g, "[ip redacted]")
+    .replace(/\b(?:[0-9a-fA-F]{1,4}:){3,}[0-9a-fA-F]{0,4}\b/g, "[ip redacted]")
+    .replace(/::1\b/g, "[ip redacted]")
+    .replace(/Mozilla\/5\.0[^"\\<]*/g, "[user-agent redacted]");
+
   // CTF flags, provider tokens, JWTs, hashes.
   s = s
     .replace(/OSS\{[^}]*\}/g, "[flag redacted]")
@@ -60,7 +69,9 @@ export function redactEvidence(input) {
   s = s
     .replace(/\/Users\/[^/\s"']+/g, "~")
     .replace(/\/home\/[^/\s"']+/g, "~")
-    .replace(/file:\/\/[^\s"'<>]+/g, "file://[path redacted]");
+    // Negative lookahead keeps this idempotent: the replacement itself starts
+    // `file://[`, so a second pass must not re-match and append again.
+    .replace(/file:\/\/(?!\[)[^\s"'<>]+/g, "file://[path redacted]");
 
   // Mask any non-demo email.
   s = s.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, (m) =>
@@ -78,6 +89,9 @@ export function assertClean(s, where) {
     [/eyJ[A-Za-z0-9._-]{10,}/, "JWT"],
     [/Bearer\s+(?!\$CLERK_TOKEN)[A-Za-z0-9._-]{12,}/, "bearer token"],
     [/\/Users\/[A-Za-z0-9]/, "local path"],
+    [/\b\d{1,3}(?:\.\d{1,3}){3}\b/, "IP address"],
+    [/::1\b/, "IPv6 loopback"],
+    [/Mozilla\/5\.0/, "user-agent"],
   ];
   for (const [re, name] of checks) {
     if (re.test(s)) throw new Error(`Redaction failed (${name}) in ${where}: ${s.slice(0, 120)}`);
