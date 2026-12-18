@@ -35,7 +35,30 @@ const IN = {
   inspect: path.join(ROOT, 'tmp', 'inspect.txt'),
 }
 const OUT = path.join(ROOT, 'docs', 'security', 'scorecard-data.json')
+const SHOTS_DIR = path.join(ROOT, 'public', 'security', 'scorecard')
 const CAPTURED_AT = '2026-12-18'
+
+/**
+ * Both-side screenshot pair for a row, wired ONLY when both committed images
+ * exist under public/security/scorecard/ (captured by
+ * scripts/parity/capture-scorecard-exploits.mjs with capture-time redaction).
+ * A row with no renderable response is imaged nowhere and carries SHOT_NOTE.
+ */
+function shotsFor(n) {
+  const nn = String(n).padStart(2, '0')
+  const oss = path.join(SHOTS_DIR, `${nn}-oopssec.jpg`)
+  const rs = path.join(SHOTS_DIR, `${nn}-realsec.jpg`)
+  if (fs.existsSync(oss) && fs.existsSync(rs)) {
+    return { oopssec: `/security/scorecard/${nn}-oopssec.jpg`, realsec: `/security/scorecard/${nn}-realsec.jpg` }
+  }
+  return null
+}
+
+// Executed rows with no single renderable response (not imaged — reason shown).
+const SHOT_NOTE = {
+  1: 'Not visible in the browser: the secret is inlined into a client JS bundle, not returned by any single HTTP response. See the captured output above.',
+  14: 'Not visible in the browser: the proof is a 25-way concurrent checkout race — no single response shows the coupon over-redemption. See the captured output above.',
+}
 
 const WRITEUP = (slug) =>
   `https://koadt.github.io/oss-oopssec-store/posts/${slug}`
@@ -173,6 +196,8 @@ function main() {
         control: m.control,
         test: m.test,
         writeup: m.writeup,
+        shots: shotsFor(n),
+        shotNote: SHOT_NOTE[n] ?? null,
       }
     }
     if (n === 36 || n === 37 || n === 38) {
@@ -189,6 +214,8 @@ function main() {
         control: m.control,
         test: m.test,
         writeup: m.writeup,
+        shots: null,
+        shotNote: null,
       }
     }
     // 34, 35 — writeup-backed (no deterministic single request)
@@ -203,6 +230,8 @@ function main() {
       control: m.control,
       test: m.test,
       writeup: m.writeup,
+      shots: null,
+      shotNote: null,
     }
   })
 

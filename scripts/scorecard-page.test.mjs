@@ -12,6 +12,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,6 +22,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA_PATH = path.join(ROOT, "docs", "security", "scorecard-data.json");
 const PAGE_PATH = path.join(ROOT, "app", "security", "scorecard", "page.tsx");
+const SHOTS_DIR = path.join(ROOT, "public", "security", "scorecard");
+const CAPTURE_PATH = path.join(ROOT, "scripts", "parity", "capture-scorecard-exploits.mjs");
 
 const data = JSON.parse(fs.readFileSync(DATA_PATH, "utf8"));
 const pageSrc = fs.readFileSync(PAGE_PATH, "utf8");
@@ -83,4 +86,51 @@ test("no OSS{ flag in the page data, the page source, or the built bundle", () =
     walk(nextDir);
     assert.deepEqual(hits, [], `built bundle must not contain OSS{ (found in: ${hits.join(", ")})`);
   }
+});
+
+test("every row that references a shot image has both committed files", () => {
+  for (const c of data.challenges) {
+    if (!c.shots) continue;
+    for (const key of ["oopssec", "realsec"]) {
+      const rel = c.shots[key];
+      assert.ok(rel && rel.startsWith("/security/scorecard/"), `#${c.n} ${key} path`);
+      assert.ok(fs.existsSync(path.join(ROOT, "public", rel)), `#${c.n} missing ${rel}`);
+    }
+  }
+});
+
+test("committed scorecard images carry no flag — bytes, and OCR when tesseract is available", () => {
+  if (!fs.existsSync(SHOTS_DIR)) return;
+  const imgs = fs.readdirSync(SHOTS_DIR).filter((f) => f.endsWith(".jpg"));
+  // Byte-level: the literal ASCII "OSS{" must never appear in a committed image.
+  for (const f of imgs) {
+    const buf = fs.readFileSync(path.join(SHOTS_DIR, f));
+    assert.ok(buf.indexOf(Buffer.from("OSS{")) === -1, `${f} contains literal OSS{ bytes`);
+  }
+  // Pixel-level (image OCR) when tesseract is installed; skipped otherwise.
+  let hasTesseract = false;
+  try {
+    execFileSync("tesseract", ["--version"], { stdio: "ignore" });
+    hasTesseract = true;
+  } catch {
+    /* tesseract not installed — capture-time DOM redaction + the byte check are the guard */
+  }
+  if (hasTesseract) {
+    for (const f of imgs) {
+      let text = "";
+      try {
+        text = execFileSync("tesseract", [path.join(SHOTS_DIR, f), "stdout"], { encoding: "utf8" });
+      } catch {
+        continue;
+      }
+      assert.ok(!/OSS\{/.test(text), `${f} OCR text contains OSS{`);
+    }
+  }
+});
+
+test("the capture script redacts and fails closed before writing any image", () => {
+  const src = fs.readFileSync(CAPTURE_PATH, "utf8");
+  assert.ok(src.includes("[flag redacted]"), "capture script redacts OSS{ flags at capture time");
+  assert.ok(src.includes("refusing to write"), "capture script throws rather than write a leaking image");
+  assert.ok(src.includes("if (!res.ok)"), "capture script checks the redaction result before the screenshot");
 });

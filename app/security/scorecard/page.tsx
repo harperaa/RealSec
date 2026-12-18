@@ -78,6 +78,16 @@ function Row({ c }: { c: Challenge }) {
             {c.ossLabel}
           </div>
           <p className="break-words text-slate-300">{c.ossProof}</p>
+          {c.shots ? (
+            // eslint-disable-next-line @next/next/no-img-element -- static same-origin evidence JPEG, no optimization needed
+            <img
+              src={c.shots.oopssec}
+              alt={`OopsSec evidence for challenge #${c.n}`}
+              loading="lazy"
+              decoding="async"
+              className="mt-2 w-full rounded border border-red-500/20"
+            />
+          ) : null}
         </div>
 
         <div className="rounded border border-emerald-500/20 bg-emerald-500/5 p-3">
@@ -85,7 +95,21 @@ function Row({ c }: { c: Challenge }) {
             RealSec · {c.rsResult}
           </div>
           <p className="break-words text-slate-300">{c.rsProof}</p>
+          {c.shots ? (
+            // eslint-disable-next-line @next/next/no-img-element -- static same-origin evidence JPEG, no optimization needed
+            <img
+              src={c.shots.realsec}
+              alt={`RealSec evidence for challenge #${c.n}`}
+              loading="lazy"
+              decoding="async"
+              className="mt-2 w-full rounded border border-emerald-500/20"
+            />
+          ) : null}
         </div>
+
+        {c.shotNote ? (
+          <p className="text-[11px] text-slate-500 italic">{c.shotNote}</p>
+        ) : null}
 
         <div className="text-slate-400">
           <span className="text-slate-500">RealSec control: </span>
