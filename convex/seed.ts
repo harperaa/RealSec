@@ -96,7 +96,12 @@ export const catalog = internalMutation({
     else await ctx.db.insert("coupons", { code: "FLASHSALE", discount: 0.5, maxUses: 1, usedCount: 0 });
 
     const stream = await ctx.db.query("streamConfig").first();
-    if (stream) await ctx.db.patch(stream._id, { liveVideoId: OFFICIAL_VIDEO_ID });
+    if (stream)
+      await ctx.db.patch(stream._id, {
+        liveVideoId: OFFICIAL_VIDEO_ID,
+        // Databases seeded before the rebrand still carry the old default title.
+        ...(stream.title.startsWith("OopsSec Live") && { title: stream.title.replace("OopsSec", "RealSec") }),
+      });
     else
       await ctx.db.insert("streamConfig", {
         title: "RealSec Live — Ducks quacking on a river in the forest",

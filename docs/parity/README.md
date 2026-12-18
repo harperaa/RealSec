@@ -8,9 +8,12 @@ Normalisation applied to both sides: animations off; OopsSec's CTF-only overlays
 onboarding guide, anniversary ribbon); CTF flag boxes and the admin "hidden links" hint removed (a run aborts the
 screenshot if any flag text is still visible); Next.js dev indicator hidden; order numbers shown as ORD-000; the
 configured admin email shown as parity.admin@example.com; the parity customer's orders are reset on both sides before a full run;
-magenta boxes are masks over volatile data (timestamps, IPs) listed per route.
+the store name is an intended difference (owner decision: RealSec vs OopsSec), so each occurrence is wrapped in a
+fixed-width box and masked identically on both sides ("mask: store name ×N"), and a run aborts if any user-visible
+"OopsSec"/"OSSBot" string remains on a RealSec page; magenta boxes are masks over volatile data (timestamps, IPs,
+store name) listed per route.
 
-Desktop 1280x800: **36 / 37 pass** · Mobile 390x844: **36 / 37 pass**
+Desktop 1280x800: **35 / 37 pass** · Mobile 390x844: **34 / 37 pass**
 
 ## Accepted deviations
 
@@ -18,92 +21,95 @@ Only pages where the OopsSec page itself is the vulnerability may differ.
 
 | Viewport | Route | Diff | Reason |
 |---|---|---|---|
-| desktop | `/login` | 3.18% | OopsSec's login card prints a demo customer's email and plaintext password (hardcoded credentials, the entry point of its brute-force / weak-hashing challenges). RealSec omits that box; the rest of the card is identical. |
-| mobile | `/login` | 6.30% | OopsSec's login card prints a demo customer's email and plaintext password (hardcoded credentials, the entry point of its brute-force / weak-hashing challenges). RealSec omits that box; the rest of the card is identical. |
+| desktop | `/login` | 3.22% | Google SSO button + 'or' divider added to the custom form (OopsSec has no social login), which shifts the layout; demo box ported |
+| desktop | `/signup` | 3.45% | Google SSO button + 'or' divider added to the custom form (OopsSec has no social login), which shifts the layout |
+| mobile | `/login` | 6.53% | Google SSO button + 'or' divider added to the custom form (OopsSec has no social login), which shifts the layout; demo box ported |
+| mobile | `/signup` | 6.87% | Google SSO button + 'or' divider added to the custom form (OopsSec has no social login), which shifts the layout |
+| mobile | `/admin` | 1.81% | RealSec appends two admin-only security-monitoring links (Security Monitor → /dashboard/security, SIEM Console → /monitoring/siem) to the bottom of the admin link grid; OopsSec's admin page has no such console, so the extra card row is an intentional addition. |
 
 ## Desktop (1280x800)
 
 | Route | Path | Session | Diff | Result | Notes |
 |---|---|---|---|---|---|
-| [home](home/) | `/` | anon | 0.01% | PASS |  |
-| [about](about/) | `/about` | anon | 0.01% | PASS |  |
-| [contact](contact/) | `/contact` | anon | 0.02% | PASS |  |
-| [terms](terms/) | `/terms` | anon | 0.01% | PASS |  |
-| [product-detail](product-detail/) | `/products/[first]` | anon | 0.14% | PASS |  |
-| [product-search](product-search/) | `/products/search` | anon | 0.02% | PASS |  |
-| [product-search-results](product-search-results/) | `/products/search?q=fresh` | anon | 0.01% | PASS |  |
-| [gift-cards](gift-cards/) | `/gift-cards` | anon | 0.03% | PASS |  |
-| [redeem](redeem/) | `/checkout/redeem` | anon | 0.02% | PASS |  |
-| [support](support/) | `/support` | anon | 0.02% | PASS |  |
-| [ai-assistant](ai-assistant/) | `/support/ai-assistant` | anon | 0.02% | PASS |  |
-| [live](live/) | `/live` | anon | 0.02% | PASS |  |
-| [login](login/) | `/login` | anon | 3.18% | DEVIATION |  |
-| [signup](signup/) | `/signup` | anon | 0.02% | PASS |  |
-| [forgot-password](forgot-password/) | `/login/forgot-password` | anon | 0.10% | PASS |  |
-| [reset-password](reset-password/) | `/login/reset-password` | anon | 0.03% | PASS |  |
-| [not-found](not-found/) | `/this-page-does-not-exist` | anon | 0.03% | PASS |  |
-| [cart-empty](cart-empty/) | `/cart` | customer | 0.02% | PASS |  |
-| [home-signed-in](home-signed-in/) | `/` | customer | 0.01% | PASS |  |
-| [product-detail-signed-in](product-detail-signed-in/) | `/products/[first]` | customer | 0.14% | PASS |  |
-| [cart-with-item](cart-with-item/) | `product → Add to Cart → /cart` | customer | 0.15% | PASS |  |
-| [checkout](checkout/) | `/checkout` | customer | 0.03% | PASS |  |
-| [order-confirmation](order-confirmation/) | `/checkout` | customer | 0.02% | PASS |  |
-| [my-orders](my-orders/) | `/orders/search` | customer | 0.02% | PASS |  |
-| [wishlists](wishlists/) | `/wishlists` | customer | 0.02% | PASS |  |
-| [gift-cards-signed-in](gift-cards-signed-in/) | `/gift-cards` | customer | 0.02% | PASS |  |
-| [redeem-signed-in](redeem-signed-in/) | `/checkout/redeem` | customer | 0.02% | PASS |  |
-| [profile](profile/) | `/profile` | customer | 0.06% | PASS |  |
-| [profile-gift-cards](profile-gift-cards/) | `/profile/gift-cards` | customer | 0.02% | PASS |  |
-| [admin-as-customer](admin-as-customer/) | `/admin` | customer | 0.02% | PASS | non-admin sees Access Denied |
-| [admin](admin/) | `/admin` | admin | 0.02% | PASS |  |
-| [admin-products](admin-products/) | `/admin/products` | admin | 0.02% | PASS |  |
-| [admin-analytics](admin-analytics/) | `/admin/analytics` | admin | 0.02% | PASS |  |
-| [admin-documents](admin-documents/) | `/admin/documents` | admin | 0.02% | PASS |  |
-| [admin-reviews](admin-reviews/) | `/admin/reviews` | admin | 0.02% | PASS | mask: review dates (fixed text, then masked) |
-| [admin-suppliers](admin-suppliers/) | `/admin/suppliers` | admin | 0.02% | PASS |  |
-| [admin-live](admin-live/) | `/admin/live` | admin | 0.05% | PASS |  |
+| [home](home/) | `/` | anon | 0.11% | PASS | mask: store name ×3 |
+| [about](about/) | `/about` | anon | 0.17% | PASS | mask: store name ×3 |
+| [contact](contact/) | `/contact` | anon | 0.22% | PASS | mask: store name ×3 |
+| [terms](terms/) | `/terms` | anon | 0.15% | PASS | mask: store name ×5 |
+| [product-detail](product-detail/) | `/products/[first]` | anon | 0.30% | PASS | mask: store name ×3 |
+| [product-search](product-search/) | `/products/search` | anon | 0.33% | PASS | mask: store name ×3 |
+| [product-search-results](product-search-results/) | `/products/search?q=fresh` | anon | 0.15% | PASS | mask: store name ×3 |
+| [gift-cards](gift-cards/) | `/gift-cards` | anon | 0.27% | PASS | mask: store name ×3 |
+| [redeem](redeem/) | `/checkout/redeem` | anon | 0.33% | PASS | mask: store name ×3 |
+| [support](support/) | `/support` | anon | 0.21% | PASS | mask: store name ×4 |
+| [ai-assistant](ai-assistant/) | `/support/ai-assistant` | anon | 0.23% | PASS | mask: store name ×6 |
+| [live](live/) | `/live` | anon | 0.28% | PASS | mask: store name ×5 |
+| [login](login/) | `/login` | anon | 3.22% | DEVIATION | demo-credentials box ported (NEXT_PUBLIC_SHOW_DEMO_CREDENTIALS); mask: store name ×3 |
+| [signup](signup/) | `/signup` | anon | 3.45% | DEVIATION | mask: store name ×3 |
+| [forgot-password](forgot-password/) | `/login/forgot-password` | anon | 0.40% | PASS | mask: store name ×3 |
+| [reset-password](reset-password/) | `/login/reset-password` | anon | 0.37% | PASS | mask: store name ×3 |
+| [not-found](not-found/) | `/this-page-does-not-exist` | anon | 0.37% | PASS | mask: store name ×3 |
+| [cart-empty](cart-empty/) | `/cart` | customer | 0.32% | PASS | mask: store name ×3 |
+| [home-signed-in](home-signed-in/) | `/` | customer | 0.11% | PASS | mask: store name ×3 |
+| [product-detail-signed-in](product-detail-signed-in/) | `/products/[first]` | customer | 0.29% | PASS | mask: store name ×3 |
+| [cart-with-item](cart-with-item/) | `product → Add to Cart → /cart` | customer | 0.46% | PASS | mask: store name ×3 |
+| [checkout](checkout/) | `/checkout` | customer | 0.30% | PASS | mask: store name ×3 |
+| [order-confirmation](order-confirmation/) | `/checkout` | customer | 0.23% | PASS | mask: store name ×3 |
+| [my-orders](my-orders/) | `/orders/search` | customer | 0.30% | PASS | mask: store name ×3 |
+| [wishlists](wishlists/) | `/wishlists` | customer | 0.31% | PASS | mask: store name ×3 |
+| [gift-cards-signed-in](gift-cards-signed-in/) | `/gift-cards` | customer | 0.26% | PASS | mask: store name ×3 |
+| [redeem-signed-in](redeem-signed-in/) | `/checkout/redeem` | customer | 0.33% | PASS | mask: store name ×3 |
+| [profile](profile/) | `/profile` | customer | 0.26% | PASS | mask: store name ×3 |
+| [profile-gift-cards](profile-gift-cards/) | `/profile/gift-cards` | customer | 0.44% | PASS | mask: store name ×4 |
+| [admin-as-customer](admin-as-customer/) | `/admin` | customer | 0.32% | PASS | non-admin sees Access Denied; mask: store name ×3 |
+| [admin](admin/) | `/admin` | admin | 0.91% | PASS | mask: store name ×4 |
+| [admin-products](admin-products/) | `/admin/products` | admin | 0.11% | PASS | mask: store name ×3 |
+| [admin-analytics](admin-analytics/) | `/admin/analytics` | admin | 0.12% | PASS | clip + mask seed-dependent analytics (visit counts, IPs, recent visits); mask: store name ×3 |
+| [admin-documents](admin-documents/) | `/admin/documents` | admin | 0.28% | PASS | mask: store name ×3 |
+| [admin-reviews](admin-reviews/) | `/admin/reviews` | admin | 0.88% | PASS | mask: review dates (fixed text, then masked); mask: store name ×3 |
+| [admin-suppliers](admin-suppliers/) | `/admin/suppliers` | admin | 0.23% | PASS | mask: store name ×3 |
+| [admin-live](admin-live/) | `/admin/live` | admin | 0.32% | PASS | mask: store name ×5 |
 
 ## Mobile (390x844)
 
 | Route | Path | Session | Diff | Result | Notes |
 |---|---|---|---|---|---|
-| [home](mobile-home/) | `/` | anon | 0.05% | PASS |  |
-| [about](mobile-about/) | `/about` | anon | 0.07% | PASS |  |
-| [contact](mobile-contact/) | `/contact` | anon | 0.08% | PASS |  |
-| [terms](mobile-terms/) | `/terms` | anon | 0.06% | PASS |  |
-| [product-detail](mobile-product-detail/) | `/products/[first]` | anon | 0.38% | PASS |  |
-| [product-search](mobile-product-search/) | `/products/search` | anon | 0.15% | PASS |  |
-| [product-search-results](mobile-product-search-results/) | `/products/search?q=fresh` | anon | 0.08% | PASS |  |
-| [gift-cards](mobile-gift-cards/) | `/gift-cards` | anon | 0.12% | PASS |  |
-| [redeem](mobile-redeem/) | `/checkout/redeem` | anon | 0.16% | PASS |  |
-| [support](mobile-support/) | `/support` | anon | 0.11% | PASS |  |
-| [ai-assistant](mobile-ai-assistant/) | `/support/ai-assistant` | anon | 0.12% | PASS |  |
-| [live](mobile-live/) | `/live` | anon | 0.16% | PASS |  |
-| [login](mobile-login/) | `/login` | anon | 6.30% | DEVIATION |  |
-| [signup](mobile-signup/) | `/signup` | anon | 0.19% | PASS |  |
-| [forgot-password](mobile-forgot-password/) | `/login/forgot-password` | anon | 0.42% | PASS |  |
-| [reset-password](mobile-reset-password/) | `/login/reset-password` | anon | 0.17% | PASS |  |
-| [not-found](mobile-not-found/) | `/this-page-does-not-exist` | anon | 0.19% | PASS |  |
-| [cart-empty](mobile-cart-empty/) | `/cart` | customer | 0.15% | PASS |  |
-| [home-signed-in](mobile-home-signed-in/) | `/` | customer | 0.05% | PASS |  |
-| [product-detail-signed-in](mobile-product-detail-signed-in/) | `/products/[first]` | customer | 0.38% | PASS |  |
-| [cart-with-item](mobile-cart-with-item/) | `product → Add to Cart → /cart` | customer | 0.34% | PASS |  |
-| [checkout](mobile-checkout/) | `/checkout` | customer | 0.14% | PASS |  |
-| [order-confirmation](mobile-order-confirmation/) | `/checkout` | customer | 0.11% | PASS |  |
-| [my-orders](mobile-my-orders/) | `/orders/search` | customer | 0.16% | PASS |  |
-| [wishlists](mobile-wishlists/) | `/wishlists` | customer | 0.15% | PASS |  |
-| [gift-cards-signed-in](mobile-gift-cards-signed-in/) | `/gift-cards` | customer | 0.11% | PASS |  |
-| [redeem-signed-in](mobile-redeem-signed-in/) | `/checkout/redeem` | customer | 0.16% | PASS |  |
-| [profile](mobile-profile/) | `/profile` | customer | 0.21% | PASS |  |
-| [profile-gift-cards](mobile-profile-gift-cards/) | `/profile/gift-cards` | customer | 0.15% | PASS |  |
-| [admin-as-customer](mobile-admin-as-customer/) | `/admin` | customer | 0.16% | PASS | non-admin sees Access Denied |
-| [admin](mobile-admin/) | `/admin` | admin | 0.10% | PASS |  |
-| [admin-products](mobile-admin-products/) | `/admin/products` | admin | 0.05% | PASS |  |
-| [admin-analytics](mobile-admin-analytics/) | `/admin/analytics` | admin | 0.04% | PASS |  |
-| [admin-documents](mobile-admin-documents/) | `/admin/documents` | admin | 0.18% | PASS |  |
-| [admin-reviews](mobile-admin-reviews/) | `/admin/reviews` | admin | 0.10% | PASS | mask: review dates (fixed text, then masked) |
-| [admin-suppliers](mobile-admin-suppliers/) | `/admin/suppliers` | admin | 0.12% | PASS |  |
-| [admin-live](mobile-admin-live/) | `/admin/live` | admin | 0.20% | PASS |  |
+| [home](mobile-home/) | `/` | anon | 0.18% | PASS | mask: store name ×3 |
+| [about](mobile-about/) | `/about` | anon | 0.26% | PASS | mask: store name ×3 |
+| [contact](mobile-contact/) | `/contact` | anon | 0.34% | PASS | mask: store name ×3 |
+| [terms](mobile-terms/) | `/terms` | anon | 0.25% | PASS | mask: store name ×5 |
+| [product-detail](mobile-product-detail/) | `/products/[first]` | anon | 0.63% | PASS | mask: store name ×3 |
+| [product-search](mobile-product-search/) | `/products/search` | anon | 0.60% | PASS | mask: store name ×3 |
+| [product-search-results](mobile-product-search-results/) | `/products/search?q=fresh` | anon | 0.21% | PASS | mask: store name ×3 |
+| [gift-cards](mobile-gift-cards/) | `/gift-cards` | anon | 0.43% | PASS | mask: store name ×3 |
+| [redeem](mobile-redeem/) | `/checkout/redeem` | anon | 0.62% | PASS | mask: store name ×3 |
+| [support](mobile-support/) | `/support` | anon | 0.43% | PASS | mask: store name ×4 |
+| [ai-assistant](mobile-ai-assistant/) | `/support/ai-assistant` | anon | 0.46% | PASS | mask: store name ×6 |
+| [live](mobile-live/) | `/live` | anon | 0.61% | PASS | mask: store name ×5 |
+| [login](mobile-login/) | `/login` | anon | 6.53% | DEVIATION | demo-credentials box ported (NEXT_PUBLIC_SHOW_DEMO_CREDENTIALS); mask: store name ×3 |
+| [signup](mobile-signup/) | `/signup` | anon | 6.87% | DEVIATION | mask: store name ×3 |
+| [forgot-password](mobile-forgot-password/) | `/login/forgot-password` | anon | 0.87% | PASS | mask: store name ×3 |
+| [reset-password](mobile-reset-password/) | `/login/reset-password` | anon | 0.65% | PASS | mask: store name ×3 |
+| [not-found](mobile-not-found/) | `/this-page-does-not-exist` | anon | 0.69% | PASS | mask: store name ×3 |
+| [cart-empty](mobile-cart-empty/) | `/cart` | customer | 0.58% | PASS | mask: store name ×3 |
+| [home-signed-in](mobile-home-signed-in/) | `/` | customer | 0.18% | PASS | mask: store name ×3 |
+| [product-detail-signed-in](mobile-product-detail-signed-in/) | `/products/[first]` | customer | 0.63% | PASS | mask: store name ×3 |
+| [cart-with-item](mobile-cart-with-item/) | `product → Add to Cart → /cart` | customer | 0.70% | PASS | mask: store name ×3 |
+| [checkout](mobile-checkout/) | `/checkout` | customer | 0.48% | PASS | mask: store name ×3 |
+| [order-confirmation](mobile-order-confirmation/) | `/checkout` | customer | 0.44% | PASS | mask: store name ×3 |
+| [my-orders](mobile-my-orders/) | `/orders/search` | customer | 0.59% | PASS | mask: store name ×3 |
+| [wishlists](mobile-wishlists/) | `/wishlists` | customer | 0.59% | PASS | mask: store name ×3 |
+| [gift-cards-signed-in](mobile-gift-cards-signed-in/) | `/gift-cards` | customer | 0.40% | PASS | mask: store name ×3 |
+| [redeem-signed-in](mobile-redeem-signed-in/) | `/checkout/redeem` | customer | 0.62% | PASS | mask: store name ×3 |
+| [profile](mobile-profile/) | `/profile` | customer | 0.52% | PASS | mask: store name ×3 |
+| [profile-gift-cards](mobile-profile-gift-cards/) | `/profile/gift-cards` | customer | 0.71% | PASS | mask: store name ×4 |
+| [admin-as-customer](mobile-admin-as-customer/) | `/admin` | customer | 0.61% | PASS | non-admin sees Access Denied; mask: store name ×3 |
+| [admin](mobile-admin/) | `/admin` | admin | 1.81% | DEVIATION | mask: store name ×4 |
+| [admin-products](mobile-admin-products/) | `/admin/products` | admin | 0.14% | PASS | mask: store name ×3 |
+| [admin-analytics](mobile-admin-analytics/) | `/admin/analytics` | admin | 0.08% | PASS | clip + mask seed-dependent analytics (visit counts, IPs, recent visits); mask: store name ×3 |
+| [admin-documents](mobile-admin-documents/) | `/admin/documents` | admin | 0.57% | PASS | mask: store name ×3 |
+| [admin-reviews](mobile-admin-reviews/) | `/admin/reviews` | admin | 0.94% | PASS | mask: review dates (fixed text, then masked); mask: store name ×3 |
+| [admin-suppliers](mobile-admin-suppliers/) | `/admin/suppliers` | admin | 0.46% | PASS | mask: store name ×3 |
+| [admin-live](mobile-admin-live/) | `/admin/live` | admin | 0.61% | PASS | mask: store name ×5 |
 
 ## Other intentional differences
 

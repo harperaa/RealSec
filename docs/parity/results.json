@@ -3,334 +3,336 @@
     "name": "home",
     "path": "/",
     "as": "anon",
-    "pct": 0.009703158315565032,
+    "pct": 0.10994136460554371,
     "sizes": "1280x3752 vs 1280x3752",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×3"
   },
   {
     "name": "about",
     "path": "/about",
     "as": "anon",
-    "pct": 0.012009079391891893,
+    "pct": 0.1708324535472973,
     "sizes": "1280x2368 vs 1280x2368",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×3"
   },
   {
     "name": "contact",
     "path": "/contact",
     "as": "anon",
-    "pct": 0.015582191780821918,
+    "pct": 0.22166095890410958,
     "sizes": "1280x1825 vs 1280x1825",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×3"
   },
   {
     "name": "terms",
     "path": "/terms",
     "as": "anon",
-    "pct": 0.010454963235294117,
+    "pct": 0.14872472426470587,
     "sizes": "1280x2720 vs 1280x2720",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×5"
   },
   {
     "name": "product-detail",
     "path": "/products/[first]",
     "as": "anon",
-    "pct": 0.1376612987830466,
+    "pct": 0.29548494544691567,
     "sizes": "1280x2383 vs 1280x2383",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×3"
   },
   {
     "name": "product-search",
     "path": "/products/search",
     "as": "anon",
-    "pct": 0.024618167202572348,
+    "pct": 0.32694433279742763,
     "sizes": "1280x1244 vs 1280x1244",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×3"
   },
   {
     "name": "product-search-results",
     "path": "/products/search?q=fresh",
     "as": "anon",
-    "pct": 0.013544714703730797,
+    "pct": 0.15110643745427946,
     "sizes": "1280x2734 vs 1280x2734",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×3"
   },
   {
     "name": "gift-cards",
     "path": "/gift-cards",
     "as": "anon",
-    "pct": 0.025242738250652742,
+    "pct": 0.2707347421671018,
     "sizes": "1280x1532 vs 1280x1532",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×3"
   },
   {
     "name": "redeem",
     "path": "/checkout/redeem",
     "as": "anon",
-    "pct": 0.024445976307189542,
+    "pct": 0.33171211192810457,
     "sizes": "1280x1224 vs 1280x1224",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×3"
   },
   {
     "name": "support",
     "path": "/support",
     "as": "anon",
-    "pct": 0.017994629917184264,
+    "pct": 0.21266013198757766,
     "sizes": "1280x1932 vs 1280x1932",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×4"
   },
   {
     "name": "ai-assistant",
     "path": "/support/ai-assistant",
     "as": "anon",
-    "pct": 0.020669843049327355,
+    "pct": 0.23148472533632286,
     "sizes": "1280x1784 vs 1280x1784",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×6"
   },
   {
     "name": "live",
     "path": "/live",
     "as": "anon",
-    "pct": 0.019803272980501392,
+    "pct": 0.28170699860724235,
     "sizes": "1280x1436 vs 1280x1436",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×5"
   },
   {
     "name": "login",
     "path": "/login",
     "as": "anon",
-    "deviation": "OopsSec's login card prints a demo customer's email and plaintext password (hardcoded credentials, the entry point of its brute-force / weak-hashing challenges). RealSec omits that box; the rest of the card is identical.",
-    "pct": 3.1845953525641026,
-    "sizes": "1280x1404 vs 1280x1286",
+    "deviation": "Google SSO button + 'or' divider added to the custom form (OopsSec has no social login), which shifts the layout; demo box ported",
+    "pct": 3.215631175889328,
+    "sizes": "1280x1404 vs 1280x1518",
     "pass": false,
-    "note": ""
+    "note": "demo-credentials box ported (NEXT_PUBLIC_SHOW_DEMO_CREDENTIALS); mask: store name ×3"
   },
   {
     "name": "signup",
     "path": "/signup",
     "as": "anon",
-    "pct": 0.023949032738095236,
-    "sizes": "1280x1344 vs 1280x1344",
-    "pass": true,
-    "note": ""
+    "deviation": "Google SSO button + 'or' divider added to the custom form (OopsSec has no social login), which shifts the layout",
+    "pct": 3.4518604252400547,
+    "sizes": "1280x1344 vs 1280x1458",
+    "pass": false,
+    "note": "mask: store name ×3"
   },
   {
     "name": "forgot-password",
     "path": "/login/forgot-password",
     "as": "anon",
-    "pct": 0.09938140772870663,
+    "pct": 0.3959853115141956,
     "sizes": "1280x1268 vs 1280x1268",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×3"
   },
   {
     "name": "reset-password",
     "path": "/login/reset-password",
     "as": "anon",
-    "pct": 0.027005302346570396,
+    "pct": 0.36644009476534295,
     "sizes": "1280x1108 vs 1280x1108",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×3"
   },
   {
     "name": "not-found",
     "path": "/this-page-does-not-exist",
     "as": "anon",
-    "pct": 0.026089449541284407,
+    "pct": 0.3711295871559633,
     "sizes": "1280x1090 vs 1280x1090",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×3"
   },
   {
     "name": "cart-empty",
     "path": "/cart",
     "as": "customer",
-    "pct": 0.022898706896551723,
+    "pct": 0.3176430250783699,
     "sizes": "1280x1276 vs 1280x1276",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×3"
   },
   {
     "name": "home-signed-in",
     "path": "/",
     "as": "customer",
-    "pct": 0.012313631522896698,
+    "pct": 0.11244508785942492,
     "sizes": "1280x3756 vs 1280x3756",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×3"
   },
   {
     "name": "product-detail-signed-in",
     "path": "/products/[first]",
     "as": "customer",
-    "pct": 0.1372342375366569,
+    "pct": 0.2947934122329284,
     "sizes": "1280x2387 vs 1280x2387",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×3"
   },
   {
     "name": "cart-with-item",
     "path": "product → Add to Cart → /cart",
     "as": "customer",
-    "pct": 0.14573441370767962,
+    "pct": 0.4562990297274979,
     "sizes": "1280x1211 vs 1280x1211",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×3"
   },
   {
     "name": "checkout",
     "path": "/checkout",
     "as": "customer",
-    "pct": 0.03252809506263817,
+    "pct": 0.2996039056742815,
     "sizes": "1280x1357 vs 1280x1357",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×3"
   },
   {
     "name": "order-confirmation",
     "path": "/checkout",
     "as": "customer",
-    "pct": 0.017336727528089887,
+    "pct": 0.2286253511235955,
     "sizes": "1280x1780 vs 1280x1780",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×3"
   },
   {
     "name": "my-orders",
     "path": "/orders/search",
     "as": "customer",
-    "pct": 0.021762159174649964,
+    "pct": 0.29891304347826086,
     "sizes": "1280x1357 vs 1280x1357",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×3"
   },
   {
     "name": "wishlists",
     "path": "/wishlists",
     "as": "customer",
-    "pct": 0.022796352583586626,
+    "pct": 0.3085818768996961,
     "sizes": "1280x1316 vs 1280x1316",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×3"
   },
   {
     "name": "gift-cards-signed-in",
     "path": "/gift-cards",
     "as": "customer",
-    "pct": 0.02435947204968944,
+    "pct": 0.2579580745341615,
     "sizes": "1280x1610 vs 1280x1610",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×3"
   },
   {
     "name": "redeem-signed-in",
     "path": "/checkout/redeem",
     "as": "customer",
-    "pct": 0.024366347719869706,
+    "pct": 0.3306316164495114,
     "sizes": "1280x1228 vs 1280x1228",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×3"
   },
   {
     "name": "profile",
     "path": "/profile",
     "as": "customer",
-    "pct": 0.06404166666666666,
+    "pct": 0.264625,
     "sizes": "1280x1875 vs 1280x1875",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×3"
   },
   {
     "name": "profile-gift-cards",
     "path": "/profile/gift-cards",
     "as": "customer",
-    "pct": 0.02488820272572402,
+    "pct": 0.4364751916524702,
     "sizes": "1280x1174 vs 1280x1174",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×4"
   },
   {
     "name": "admin-as-customer",
     "path": "/admin",
     "as": "customer",
-    "pct": 0.023337659744408948,
+    "pct": 0.3237320287539936,
     "sizes": "1280x1252 vs 1280x1252",
     "pass": true,
-    "note": "non-admin sees Access Denied"
+    "note": "non-admin sees Access Denied; mask: store name ×3"
   },
   {
     "name": "admin",
     "path": "/admin",
     "as": "admin",
-    "pct": 0.018259599332220367,
-    "sizes": "1280x1797 vs 1280x1797",
+    "deviation": "RealSec appends two admin-only security-monitoring links (Security Monitor → /dashboard/security, SIEM Console → /monitoring/siem) to the bottom of the admin link grid; OopsSec's admin page has no such console, so the extra card row is an intentional addition.",
+    "pct": 0.9104958355023426,
+    "sizes": "1280x1797 vs 1280x1921",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×4"
   },
   {
     "name": "admin-products",
     "path": "/admin/products",
     "as": "admin",
-    "pct": 0.016814304461942257,
+    "pct": 0.10655273204485803,
     "sizes": "1280x4191 vs 1280x4191",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×3"
   },
   {
     "name": "admin-analytics",
     "path": "/admin/analytics",
     "as": "admin",
-    "pct": 0.01997198608964451,
-    "sizes": "1280x6470 vs 1280x6470",
+    "pct": 0.12283052577845839,
+    "sizes": "1280x1959 vs 1280x1959",
     "pass": true,
-    "note": ""
+    "note": "clip + mask seed-dependent analytics (visit counts, IPs, recent visits); mask: store name ×3"
   },
   {
     "name": "admin-documents",
     "path": "/admin/documents",
     "as": "admin",
-    "pct": 0.020233050847457627,
+    "pct": 0.27521186440677964,
     "sizes": "1280x1475 vs 1280x1475",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×3"
   },
   {
     "name": "admin-reviews",
     "path": "/admin/reviews",
     "as": "admin",
-    "pct": 0.015542763157894737,
+    "pct": 0.8834703947368421,
     "sizes": "1280x1900 vs 1280x1900",
     "pass": true,
-    "note": "mask: review dates (fixed text, then masked)"
+    "note": "mask: review dates (fixed text, then masked); mask: store name ×3"
   },
   {
     "name": "admin-suppliers",
     "path": "/admin/suppliers",
     "as": "admin",
-    "pct": 0.017130398671096347,
+    "pct": 0.22537721483942416,
     "sizes": "1280x1806 vs 1280x1806",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×3"
   },
   {
     "name": "admin-live",
     "path": "/admin/live",
     "as": "admin",
-    "pct": 0.04642210144927536,
+    "pct": 0.3189538043478261,
     "sizes": "1280x1380 vs 1280x1380",
     "pass": true,
-    "note": ""
+    "note": "mask: store name ×5"
   }
 ]
