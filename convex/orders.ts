@@ -1,0 +1,315 @@
+import { v } from "convex/values";
+import {
+  action,
+  internalMutation,
+  mutation,
+  query,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server";
+import { internal } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
+import { orderStatusValidator } from "./schema";
+import { loadCart } from "./cart";
+import {
+  DEFAULT_ADDRESS,
+  enforceRateLimit,
+  fail,
+  nameFromEmail,
+  requireAdmin,
+  requireAdminQuery,
+  requireUser,
+  requireUserQuery,
+  roundMoney,
+  sha256Hex,
+} from "./lib/store";
+import { getCurrentUser, isCurrentUserAdmin } from "./users";
+
+const SHARE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** A coupon is usable iff it exists, has not expired and has uses left. */
+async function usableCoupon(ctx: QueryCtx, rawCode: string) {
+  const code = rawCode.trim().toUpperCase().slice(0, 64);
+  if (!code) fail("Coupon not found");
+  const coupon = await ctx.db
+    .query("coupons")
+    .withIndex("byCode", (q) => q.eq("code", code))
+    .unique();
+  if (!coupon) fail("Coupon not found");
+  if (coupon.expiresAt !== undefined && coupon.expiresAt < Date.now()) fail("Coupon has expired");
+  if (coupon.usedCount >= coupon.maxUses) fail("Coupon has already been used");
+  return coupon;
+}
+
+/**
+ * Coupon preview for checkout. The discount is applied to the SERVER cart
+ * total; the client never supplies a total. Does not consume the coupon.
+ */
+export const previewCoupon = query({
+  args: { code: v.string() },
+  handler: async (ctx, { code }) => {
+    const user = await requireUserQuery(ctx);
+    const coupon = await usableCoupon(ctx, code);
+    const { total } = await loadCart(ctx, user._id);
+    return {
+      code: coupon.code,
+      discountedTotal: roundMoney(total * (1 - coupon.discount)),
+      discountPercent: Math.round(coupon.discount * 100),
+    };
+  },
+});
+
+async function nextOrderNumber(ctx: MutationCtx): Promise<string> {
+  const counter = await ctx.db
+    .query("counters")
+    .withIndex("byName", (q) => q.eq("name", "orderNumber"))
+    .unique();
+  const value = (counter?.value ?? 0) + 1;
+  if (counter) await ctx.db.patch(counter._id, { value });
+  else await ctx.db.insert("counters", { name: "orderNumber", value });
+  return `ORD-${String(value).padStart(3, "0")}`;
+}
+
+/**
+ * Place an order from the caller's server-side cart.
+ *
+ * The total is computed here from current product prices; the optional coupon
+ * is validated and consumed in the same serializable transaction, so a coupon
+ * cannot be redeemed twice by racing requests. No client total, no payment
+ * secret.
+ */
+export const create = mutation({
+  args: { couponCode: v.optional(v.string()) },
+  handler: async (ctx, { couponCode }) => {
+    const user = await requireUser(ctx);
+    await enforceRateLimit(ctx, `order:${user._id}`, 10, 60_000);
+    const cart = await loadCart(ctx, user._id);
+    if (cart.cartItems.length === 0) fail("Cart is empty");
+
+    const subtotal = cart.total;
+    let discount = 0;
+    let appliedCode: string | undefined;
+    if (couponCode && couponCode.trim()) {
+      const coupon = await usableCoupon(ctx, couponCode);
+      await ctx.db.patch(coupon._id, { usedCount: coupon.usedCount + 1 });
+      discount = roundMoney(subtotal * coupon.discount);
+      appliedCode = coupon.code;
+    }
+    const total = roundMoney(subtotal - discount);
+
+    const orderNumber = await nextOrderNumber(ctx);
+    const orderId = await ctx.db.insert("orders", {
+      orderNumber,
+      userId: user._id,
+      address: user.address ?? DEFAULT_ADDRESS,
+      subtotal,
+      discount,
+      total,
+      couponCode: appliedCode,
+      status: "PENDING",
+      createdAt: Date.now(),
+    });
+    for (const item of cart.cartItems) {
+      const productId = ctx.db.normalizeId("products", item.productId)!;
+      await ctx.db.insert("orderItems", {
+        orderId,
+        productId,
+        name: item.product.name,
+        quantity: item.quantity,
+        priceAtPurchase: item.product.price,
+      });
+      await ctx.db.delete(ctx.db.normalizeId("cartItems", item.id)!);
+    }
+    return { id: orderNumber, total, status: "PENDING" as const };
+  },
+});
+
+async function orderByNumber(ctx: QueryCtx, orderNumber: string) {
+  return await ctx.db
+    .query("orders")
+    .withIndex("byOrderNumber", (q) => q.eq("orderNumber", orderNumber.slice(0, 32)))
+    .unique();
+}
+
+/** Owner or admin may read an order; everyone else gets "not found". */
+async function readableOrder(ctx: QueryCtx, orderNumber: string): Promise<Doc<"orders"> | null> {
+  const user = await getCurrentUser(ctx);
+  if (!user) fail("Unauthorized");
+  const order = await orderByNumber(ctx, orderNumber);
+  if (!order) return null;
+  if (order.userId === user._id) return order;
+  if (await isCurrentUserAdmin(ctx)) return order;
+  return null;
+}
+
+export const get = query({
+  args: { id: v.string() },
+  handler: async (ctx, { id }) => {
+    const order = await readableOrder(ctx, id);
+    if (!order) return null;
+    const owner = await ctx.db.get(order.userId);
+    return {
+      id: order.orderNumber,
+      total: order.total,
+      status: order.status,
+      customerName: nameFromEmail(owner?.email),
+      customerEmail: owner?.email ?? "",
+      deliveryAddress: order.address,
+    };
+  },
+});
+
+/** Invoice data for the PDF route (owner or admin only). */
+export const invoiceData = query({
+  args: { id: v.string() },
+  handler: async (ctx, { id }) => {
+    const order = await readableOrder(ctx, id);
+    if (!order) return null;
+    const owner = await ctx.db.get(order.userId);
+    const items = await ctx.db
+      .query("orderItems")
+      .withIndex("byOrder", (q) => q.eq("orderId", order._id))
+      .take(200);
+    return {
+      orderId: order.orderNumber,
+      createdAt: order.createdAt,
+      customerName: nameFromEmail(owner?.email),
+      customerEmail: owner?.email ?? "",
+      address: order.address,
+      items: items.map((i) => ({ name: i.name, quantity: i.quantity, price: i.priceAtPurchase })),
+      total: order.total,
+    };
+  },
+});
+
+/** The caller's orders, optionally filtered by an enum-validated status. */
+export const listMine = query({
+  args: { status: v.optional(orderStatusValidator) },
+  handler: async (ctx, { status }) => {
+    const user = await requireUserQuery(ctx);
+    const rows = await ctx.db
+      .query("orders")
+      .withIndex("byUser", (q) => q.eq("userId", user._id))
+      .take(500);
+    return rows
+      .filter((o) => !status || o.status === status)
+      .sort((a, b) => (a.orderNumber < b.orderNumber ? 1 : -1))
+      .map((o) => ({
+        id: o.orderNumber,
+        total: o.total,
+        status: o.status,
+        street: o.address.street,
+        city: o.address.city,
+        state: o.address.state,
+        zipCode: o.address.zipCode,
+        country: o.address.country,
+      }));
+  },
+});
+
+/** Admin: all orders with customer email and address. */
+export const adminList = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAdminQuery(ctx);
+    const rows = await ctx.db.query("orders").take(1000);
+    rows.sort((a, b) => (a.orderNumber < b.orderNumber ? 1 : -1));
+    const out = [];
+    for (const o of rows) {
+      const owner = await ctx.db.get(o.userId);
+      out.push({
+        id: o.orderNumber,
+        userId: o.userId as string,
+        total: o.total,
+        status: o.status,
+        createdAt: o.createdAt,
+        user: { email: owner?.email ?? "" },
+        address: o.address,
+      });
+    }
+    return out;
+  },
+});
+
+/** Admin: change an order's status. Convex mutations carry a bearer token, not a cookie, so they are not CSRF-able. */
+export const updateStatus = mutation({
+  args: { id: v.string(), status: orderStatusValidator },
+  handler: async (ctx, { id, status }) => {
+    await requireAdmin(ctx);
+    const order = await orderByNumber(ctx, id);
+    if (!order) fail("Order not found");
+    await ctx.db.patch(order._id, { status });
+    return { success: true, order: { id: order.orderNumber, status } };
+  },
+});
+
+/**
+ * Create a public share link for one of the caller's own orders. The token is
+ * 32 CSPRNG bytes generated in an action; only its SHA-256 is stored.
+ */
+export const createShareLink = action({
+  args: { id: v.string() },
+  handler: async (ctx, { id }): Promise<{ token: string }> => {
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    const token = Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("");
+    await ctx.runMutation(internal.orders.storeShare, { id, tokenHash: await sha256Hex(token) });
+    return { token };
+  },
+});
+
+export const storeShare = internalMutation({
+  args: { id: v.string(), tokenHash: v.string() },
+  handler: async (ctx, { id, tokenHash }) => {
+    const user = await requireUser(ctx);
+    await enforceRateLimit(ctx, `share:${user._id}`, 10, 60_000);
+    const order = await orderByNumber(ctx, id);
+    if (!order || order.userId !== user._id) fail("Order not found");
+    const now = Date.now();
+    await ctx.db.insert("orderShares", {
+      tokenHash,
+      orderId: order._id,
+      createdBy: user._id,
+      createdAt: now,
+      expiresAt: now + SHARE_TTL_MS,
+    });
+  },
+});
+
+/** Resolve a share token. Any failure is the same `null` (uniform 404). */
+export const getShared = query({
+  args: { token: v.string() },
+  handler: async (ctx, { token }) => {
+    if (!/^[0-9a-f]{64}$/.test(token)) return null;
+    const tokenHash = await sha256Hex(token);
+    const share = await ctx.db
+      .query("orderShares")
+      .withIndex("byTokenHash", (q) => q.eq("tokenHash", tokenHash))
+      .unique();
+    if (!share || share.expiresAt < Date.now()) return null;
+    const order = await ctx.db.get(share.orderId);
+    if (!order) return null;
+    const owner = await ctx.db.get(order.userId);
+    const items = await ctx.db
+      .query("orderItems")
+      .withIndex("byOrder", (q) => q.eq("orderId", order._id))
+      .take(200);
+    // Public view: no email and no street-level address.
+    return {
+      type: "order" as const,
+      order: {
+        id: order.orderNumber,
+        total: order.total,
+        status: order.status,
+        customerName: nameFromEmail(owner?.email),
+        createdAt: new Date(order.createdAt).toISOString(),
+        items: items.map((i) => ({ name: i.name, quantity: i.quantity, price: i.priceAtPurchase })),
+        deliveryAddress: {
+          city: order.address.city,
+          state: order.address.state,
+          country: order.address.country,
+        },
+      },
+    };
+  },
+});

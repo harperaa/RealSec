@@ -299,7 +299,7 @@ export const markEventAsUnread = mutation({
  * short-circuits on the first differing character, which leaks how much of a
  * guess was right. Length is compared after the loop for the same reason.
  */
-function timingSafeEqual(a: string, b: string): boolean {
+export function timingSafeEqual(a: string, b: string): boolean {
   let diff = a.length ^ b.length;
   const n = Math.max(a.length, b.length);
   for (let i = 0; i < n; i++) {
