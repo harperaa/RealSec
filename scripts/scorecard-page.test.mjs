@@ -1,13 +1,16 @@
 /**
- * Guards for the public /security/scorecard page and its data.
+ * Guards for the public /security/scorecard page and its 4-cell matrix data.
  *
- * 1. Evidence renders INERT: the page renders every proof string as a React
- *    text child (e.g. {c.ossProof}), which React auto-escapes. This test proves
- *    that mechanism neutralises both the real HTML-ish payloads in the evidence
- *    (#16/#23 carry <script>/onload text) and a worst-case injected payload —
- *    and that the page uses only that mechanism (no dangerouslySetInnerHTML).
- * 2. No OopsSec flag reaches the page data, the page source, or the built
- *    bundle: the rendered page and bundle contain no `OSS{`.
+ * 1. Evidence renders INERT: the page renders every curl command, response and
+ *    proof string as a React text child, which React auto-escapes; the page
+ *    uses no dangerouslySetInnerHTML.
+ * 2. No OopsSec flag / credential / token / cookie / local path reaches the
+ *    page data — in the curl COMMAND as much as the response — the page source,
+ *    or the built bundle.
+ * 3. Every referenced screenshot is committed, and no committed image carries a
+ *    flag (bytes, plus OCR when tesseract is available).
+ * 4. The capture script redacts via the shared module and fails closed before
+ *    writing any image, and builds each curl from the request's own data.
  */
 
 import test from "node:test";
@@ -28,48 +31,104 @@ const CAPTURE_PATH = path.join(ROOT, "scripts", "parity", "capture-scorecard-exp
 const data = JSON.parse(fs.readFileSync(DATA_PATH, "utf8"));
 const pageSrc = fs.readFileSync(PAGE_PATH, "utf8");
 
+const DEMO_EMAILS = new Set([
+  "alice@example.com", "bob@example.com", "mallory@example.com", "admin@example.com",
+  "admin@oss.com", "parity.customer@example.com", "parity.scorecard@example.com",
+  "parity.scoreadmin@example.com", "parity.owner@example.com", "parity.attacker@example.com",
+]);
+
+const allCells = data.challenges.flatMap((c) => c.cells || []);
+
 test("scorecard data covers all 38 challenges with required fields", () => {
   assert.equal(data.challenges.length, 38);
   assert.equal(data.coverage.total, 38);
-  assert.equal(data.coverage.executed + data.coverage.writeup, 38);
+  assert.equal(data.coverage.executedMatrix, 33);
+  // control-refused + no-equivalent-surface + feature-removed == executed rows
+  assert.equal(
+    data.coverage.controlRefused + data.coverage.noEquivalentSurface + data.coverage.featureRemoved,
+    data.coverage.executedMatrix,
+  );
   for (const c of data.challenges) {
-    for (const f of ["n", "name", "category", "ossLabel", "ossProof", "rsResult", "rsProof"]) {
+    for (const f of ["n", "name", "category", "rsResult", "rsClass", "control", "test", "writeup"]) {
       assert.ok(c[f] !== undefined && c[f] !== "", `#${c.n} missing ${f}`);
+    }
+    if (c.cells && c.cells.length > 0) {
+      for (const cell of c.cells) {
+        for (const f of ["slot", "site", "role", "verdict", "curl", "output", "shot"]) {
+          assert.ok(cell[f] !== undefined && cell[f] !== "", `#${c.n} ${cell.slot} missing ${f}`);
+        }
+        assert.ok(["OopsSec", "RealSec"].includes(cell.site), `#${c.n} ${cell.slot} bad site`);
+      }
+    } else {
+      // Writeup / inspection rows carry prose proof instead of a matrix.
+      for (const f of ["ossProof", "rsProof"]) assert.ok(c[f], `#${c.n} missing ${f}`);
     }
   }
 });
 
-test("a payload in the evidence renders as escaped, inert text", () => {
-  // React escapes text children: the same mechanism the page uses.
-  const inject =
-    `<script>alert(document.cookie)</script><img src=x onerror="alert(1)">`;
-  const html = renderToStaticMarkup(React.createElement("div", null, inject));
-  assert.ok(!html.includes("<script>"), "raw <script> must not survive");
-  assert.ok(!html.includes("onerror=\"alert"), "raw onerror handler must not survive");
-  assert.ok(html.includes("&lt;script&gt;"), "payload must be HTML-escaped");
-
-  // Real evidence strings that contain angle brackets must escape too.
-  const withTags = data.challenges
-    .map((c) => `${c.ossProof} ${c.rsProof}`)
-    .filter((s) => s.includes("<") || s.includes(">"));
-  assert.ok(withTags.length > 0, "expected some evidence to contain < or >");
-  for (const s of withTags) {
-    const out = renderToStaticMarkup(React.createElement("p", null, s));
-    assert.ok(!out.includes("<script>"), "evidence must not emit a live <script>");
+test("the 10 access-control rows each carry a full OopsSec+RealSec matrix", () => {
+  const ac = data.challenges.filter((c) => c.accessControl);
+  assert.equal(ac.length, 10);
+  for (const c of ac) {
+    assert.ok(c.cells.length >= 4, `#${c.n} access-control row needs >= 4 cells`);
+    assert.ok(c.cells.some((x) => x.site === "OopsSec"), `#${c.n} missing an OopsSec cell`);
+    assert.ok(c.cells.some((x) => x.site === "RealSec"), `#${c.n} missing a RealSec cell`);
   }
 });
 
-test("page renders proofs as text children and uses no raw HTML injection", () => {
-  assert.ok(!pageSrc.includes("dangerouslySetInnerHTML"), "no dangerouslySetInnerHTML");
-  assert.ok(pageSrc.includes("{c.ossProof}"), "ossProof rendered as a JSX text child");
-  assert.ok(pageSrc.includes("{c.rsProof}"), "rsProof rendered as a JSX text child");
+test("a payload in the evidence renders as escaped, inert text", () => {
+  const inject = `<script>alert(document.cookie)</script><img src=x onerror="alert(1)">`;
+  const html = renderToStaticMarkup(React.createElement("div", null, inject));
+  assert.ok(!html.includes("<script>"), "raw <script> must not survive");
+  assert.ok(!html.includes('onerror="alert'), "raw onerror handler must not survive");
+  assert.ok(html.includes("&lt;script&gt;"), "payload must be HTML-escaped");
+
+  // Real evidence (curl + output) that contains angle brackets must escape too.
+  const withTags = allCells
+    .flatMap((cell) => [cell.curl, cell.output, cell.note])
+    .filter((s) => s && (s.includes("<") || s.includes(">")));
+  assert.ok(withTags.length > 0, "expected some evidence to contain < or >");
+  for (const s of withTags) {
+    const out = renderToStaticMarkup(React.createElement("pre", null, s));
+    assert.ok(!out.includes("<script>"), "evidence must not emit a live <script>");
+    assert.ok(!/<img[^>]+onerror=/.test(out), "evidence must not emit a live onerror handler");
+  }
 });
 
-test("no OSS{ flag in the page data, the page source, or the built bundle", () => {
+test("page renders curl/response/proof as text children and uses no raw HTML injection", () => {
+  assert.ok(!pageSrc.includes("dangerouslySetInnerHTML"), "no dangerouslySetInnerHTML");
+  assert.ok(pageSrc.includes("text={cell.curl}"), "curl rendered as a JSX text child");
+  assert.ok(pageSrc.includes("text={cell.output}"), "response rendered as a JSX text child");
+  assert.ok(/\{text\}/.test(pageSrc), "CodeBlock renders its text as a child");
+});
+
+test("no OSS{ / credential / token / cookie / local path in the data — curl AND response", () => {
+  const forbidden = [
+    [/OSS\{/, "OSS{ flag"],
+    [/hf_[A-Za-z0-9]/, "hf_ token"],
+    [/eyJ[A-Za-z0-9._-]{10,}/, "JWT"],
+    [/Bearer\s+(?!\$CLERK_TOKEN)[A-Za-z0-9._-]{12,}/, "real bearer token"],
+    [/authorization:\s*Basic\s+[A-Za-z0-9+/]{6,}={0,2}(?![A-Za-z])/, "Basic credential"],
+    [/localhost:32\d\d/, "localhost host"],
+    [/[a-z0-9-]+\.convex\.cloud/, "convex deployment host"],
+    [/\/Users\/[A-Za-z0-9]/, "home path"],
+    [/\b[a-f0-9]{32,}\b/, "long hash"],
+  ];
+  for (const cell of allCells) {
+    for (const field of ["curl", "output", "note", "role", "verdict"]) {
+      const v = cell[field] || "";
+      for (const [re, name] of forbidden) {
+        assert.ok(!re.test(v), `#${name} leaked in a ${field}: ${v.slice(0, 80)}`);
+      }
+      const emails = v.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) || [];
+      for (const e of emails) {
+        assert.ok(DEMO_EMAILS.has(e.toLowerCase()), `non-demo email in a ${field}: ${e}`);
+      }
+    }
+  }
   assert.ok(!/OSS\{/.test(fs.readFileSync(DATA_PATH, "utf8")), "no OSS{ in scorecard-data.json");
   assert.ok(!/OSS\{/.test(pageSrc), "no OSS{ in page.tsx");
 
-  // Opportunistic: if a production build exists, the bundle must be clean too.
   const nextDir = path.join(ROOT, ".next");
   if (fs.existsSync(nextDir)) {
     const hits = [];
@@ -88,26 +147,21 @@ test("no OSS{ flag in the page data, the page source, or the built bundle", () =
   }
 });
 
-test("every row that references a shot image has both committed files", () => {
-  for (const c of data.challenges) {
-    if (!c.shots) continue;
-    for (const key of ["oopssec", "realsec"]) {
-      const rel = c.shots[key];
-      assert.ok(rel && rel.startsWith("/security/scorecard/"), `#${c.n} ${key} path`);
-      assert.ok(fs.existsSync(path.join(ROOT, "public", rel)), `#${c.n} missing ${rel}`);
-    }
+test("every cell's screenshot is committed under public/security/scorecard", () => {
+  assert.ok(allCells.length >= 100, `expected a rich matrix, got ${allCells.length} cells`);
+  for (const cell of allCells) {
+    assert.ok(cell.shot.startsWith("/security/scorecard/"), `bad shot path ${cell.shot}`);
+    assert.ok(fs.existsSync(path.join(ROOT, "public", cell.shot)), `missing committed image ${cell.shot}`);
   }
 });
 
 test("committed scorecard images carry no flag — bytes, and OCR when tesseract is available", () => {
   if (!fs.existsSync(SHOTS_DIR)) return;
   const imgs = fs.readdirSync(SHOTS_DIR).filter((f) => f.endsWith(".jpg"));
-  // Byte-level: the literal ASCII "OSS{" must never appear in a committed image.
   for (const f of imgs) {
     const buf = fs.readFileSync(path.join(SHOTS_DIR, f));
     assert.ok(buf.indexOf(Buffer.from("OSS{")) === -1, `${f} contains literal OSS{ bytes`);
   }
-  // Pixel-level (image OCR) when tesseract is installed; skipped otherwise.
   let hasTesseract = false;
   try {
     execFileSync("tesseract", ["--version"], { stdio: "ignore" });
@@ -128,9 +182,13 @@ test("committed scorecard images carry no flag — bytes, and OCR when tesseract
   }
 });
 
-test("the capture script redacts and fails closed before writing any image", () => {
+test("the capture script redacts (curl + output) and fails closed before writing any image", () => {
   const src = fs.readFileSync(CAPTURE_PATH, "utf8");
-  assert.ok(src.includes("[flag redacted]"), "capture script redacts OSS{ flags at capture time");
-  assert.ok(src.includes("refusing to write"), "capture script throws rather than write a leaking image");
-  assert.ok(src.includes("if (!res.ok)"), "capture script checks the redaction result before the screenshot");
+  assert.ok(/from "\.\.\/security\/redact-evidence\.mjs"/.test(src), "imports the shared redactor");
+  assert.ok(src.includes("redactEvidence(curl)"), "redacts the curl command it generated");
+  assert.ok(src.includes("assertClean(curlR"), "asserts the curl is clean before drawing it");
+  assert.ok(src.includes("assertClean(output"), "asserts the response is clean before drawing it");
+  assert.ok(src.includes("refusing to write"), "throws rather than write a leaking image");
+  // curl is generated from the request's own data, not hand-written.
+  for (const fn of ["curlOss", "curlConvex", "curlRs"]) assert.ok(src.includes(fn), `builds curl via ${fn}`);
 });
