@@ -56,6 +56,12 @@ const ADMIN_EMAIL = (process.env.ADMIN_EMAIL ?? "")
 const NORMALIZE_CSS = `
   *, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }
   nextjs-portal { display: none !important; }
+  /* The footer is hidden on both sides: its build id always differed, and
+     RealSec intentionally drops the unported CTF links (Flags, Player Dashboard,
+     Hall of Fame, News) for a Security Scorecard link, so the footer differs in
+     content and height. It is volatile chrome, not the layout under test, and
+     hiding it on both sides keeps page heights aligned. See DEVIATIONS.md. */
+  footer { display: none !important; }
 `;
 
 /** Remove CTF overlays, apply text normalisation. Runs in the page. */
