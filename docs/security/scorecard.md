@@ -137,6 +137,30 @@ demo box and its public demo accounts are a ported demo feature, not a
 vulnerability: Clerk hashes those passwords, and admin is granted only
 server-side (see [README.md](README.md#demo-users-and-the-login-box)).
 
+## Admin-only monitoring (intentional deviation, not in the 37-route parity)
+
+OopsSec serves a SIEM console at `/monitoring/siem` with **no authentication**: a
+fake login form accepting hardcoded `root`/`admin`, a forgeable `siem_session`
+cookie, and a logs API that streams the raw `logs/app.log` to the browser (which
+leaks plaintext passwords — challenge #3). RealSec keeps the same path and SIEM
+look but strips every vulnerable part and gates it admin-only.
+
+| | OopsSec `/monitoring/siem` | RealSec `/monitoring/siem` |
+|---|---|---|
+| Auth | Hardcoded `root`/`admin`, forgeable cookie | Admin-only: server-side `checkIsAdmin` (verified `ADMIN_EMAIL`), re-checked by every Convex query |
+| Anonymous | Reaches the login form | Redirected to sign-in by `proxy.ts` (`/monitoring(.*)` protected) |
+| Non-admin | Logs in with the shared creds | Access Denied |
+| Data shown | Raw `logs/app.log` (leaks secrets) | Structured `securityEvents` only; no secrets, no raw files |
+
+RealSec also records **blocked attack attempts** as security events so they
+appear on this console (and on the canonical `/dashboard/security`): CSRF 403s and
+rate-limit 429s (`secure-vibe-runtime` `withCsrf`/`withRateLimit`) and
+prompt-injection rejections (`app/api/ai-assistant`). Evidence:
+`docs/parity/evidence/monitoring/` — admin console showing logged CSRF,
+prompt-injection and rate-limit blocks; non-admin Access Denied; anonymous
+redirected. See [DEVIATIONS.md](../parity/DEVIATIONS.md) and
+[UPSTREAM-RUNTIME-CHANGES.md](UPSTREAM-RUNTIME-CHANGES.md).
+
 ## Run summaries
 
 **RealSec** (`TARGET=realsec`)

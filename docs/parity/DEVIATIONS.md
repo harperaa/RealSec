@@ -38,6 +38,7 @@ diff measures layout, not volatile data:
 | Admin PDF viewer | `<iframe src="/api/files?file=…">` | `<iframe src="blob:…">` after an authenticated fetch | `X-Frame-Options: DENY` / `frame-ancestors 'none'` stay on every response; CSP `frame-src` gains `blob:` only |
 | Login / signup / reset errors | Distinct "user not found" vs "wrong password" | One generic message; Clerk handles lockout and reset codes | Account enumeration and brute force |
 | `/support/ai-assistant` | Accepts an `mcpServerUrl`; prompt embeds a secret code | Same UI; no MCP field accepted, no secret in the prompt | Prompt injection and malicious-MCP vulnerabilities |
+| `/monitoring` + `/monitoring/siem` (SIEM console) | Unauthenticated: a fake login form accepting hardcoded `root`/`admin`, a forgeable `siem_session` cookie, and a logs API that streams the raw `logs/app.log` (leaking plaintext passwords) | Same path and SIEM look, **admin-only**: no login form, no hardcoded credentials, no raw log file. Access is decided server-side (`checkIsAdmin` → verified `ADMIN_EMAIL`) and re-checked by every Convex query; anonymous is redirected to sign-in by `proxy.ts`, signed-in non-admins get Access Denied. It shows structured `securityEvents` (blocked attack attempts the app's controls recorded), never secrets. This is an **intentional deviation**, not scored in the 37-route parity pass/fail; evidence in `docs/parity/evidence/monitoring/`. The canonical dashboard at `/dashboard/security` is kept and shows the same data. |
 | `/profile` bio hint | "Bio supports basic HTML formatting for rich text display." | "Your bio is displayed as plain text." | Self-XSS: the bio is rendered as text (within threshold: desktop 0.06%, mobile 0.21%) |
 | `/profile` → Support Access tab | Generates / revokes a reusable support-login token | Same tab; the panel explains support never needs your session and links to `/support` | Session fixation: no shareable login token exists (the tab is kept so the tab bar wraps identically at 390px) |
 | `/login/forgot-password` intro | "…send you a link to reset your password. Email delivery is simulated…" | "…send you a code to reset your password. Each emailed code works once and expires." | Reset is Clerk's emailed one-time code, not a predictable link; worded to the same line count (desktop 0.10%, mobile 0.42%) |
@@ -45,8 +46,14 @@ diff measures layout, not volatile data:
 
 ## Not ported (no RealSec route)
 
-Flags, hints, hall of fame, player dashboard, `/vulnerabilities/*`,
-`/.git`, `/.mcp.json`, the Hugging Face mirror, `/api/mcp`, admin
-diagnostics, support access / support login, `/internal/*`,
-`/monitoring/*`, the partner JWT/JWKS API and the news feed. Each exists
-only to host a vulnerability or the CTF. See `docs/port-map.md`.
+**Pure CTF-only (no legitimate page to port):** flags, hints, hall of fame,
+player dashboard, `/vulnerabilities/*`, `/.git`, `/.mcp.json`, the Hugging
+Face mirror, `/api/mcp`, admin diagnostics, support access / support login,
+`/internal/*` (SSRF / open-redirect probes gated only by a request header or
+cookie), and the news feed (a hardcoded breach dump of emails + MD5 hashes).
+Each exists only to host a vulnerability or the CTF. See `docs/port-map.md`.
+
+**Ported-and-secured (legitimate page kept, vulnerable parts stripped):**
+`/monitoring` + `/monitoring/siem` (see the row above) and the Partner API
+(`/partners`, see the Partner section below). These keep the original's path
+and look but enforce real auth and remove the sensitive/exploitable parts.
