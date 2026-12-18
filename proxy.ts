@@ -23,11 +23,14 @@ async function getHandler() {
   await ensureSecretsLoaded()
 
   const { clerkMiddleware, createRouteMatcher } = await import('@clerk/nextjs/server')
-  // /monitoring(.*) is the admin-only SIEM console (app/monitoring). Gating it
-  // here redirects anonymous callers to sign-in; the page itself then enforces
-  // admin-only access (non-admins get Access Denied), so there is no unauth
-  // view of it — unlike the OopsSec original it mirrors.
-  const isProtectedRoute = createRouteMatcher(['/dashboard(.*)', '/monitoring(.*)'])
+  // /monitoring and /monitoring/siem are the admin-only SIEM console
+  // (app/monitoring). Gating them here redirects anonymous callers to sign-in;
+  // the page itself then enforces admin-only access (non-admins get Access
+  // Denied), so there is no unauth view of it — unlike the OopsSec original it
+  // mirrors. The matcher is scoped to the paths RealSec actually serves (not a
+  // broad /monitoring(.*)) so unported OopsSec paths such as
+  // /monitoring/internal-status still fall through to a genuine 404.
+  const isProtectedRoute = createRouteMatcher(['/dashboard(.*)', '/monitoring', '/monitoring/siem(.*)'])
 
   cachedHandler = clerkMiddleware(async (auth, req) => {
     if (isProtectedRoute(req)) await auth.protect()
