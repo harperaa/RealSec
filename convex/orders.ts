@@ -27,31 +27,42 @@ import { isCurrentUserAdmin } from "./users";
 
 const SHARE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-/** A coupon is usable iff it exists, has not expired and has uses left. */
+// One answer for unknown, expired and used-up codes: no validity oracle.
+const COUPON_ERROR = "Invalid or expired coupon code";
+// Coupon guesses per user, shared by preview and checkout.
+const COUPON_ATTEMPTS = 10;
+const COUPON_WINDOW_MS = 10 * 60_000;
+
+/** The coupon if it exists, has not expired and has uses left; otherwise null. */
 async function usableCoupon(ctx: QueryCtx, rawCode: string) {
   const code = rawCode.trim().toUpperCase().slice(0, 64);
-  if (!code) fail("Coupon not found");
+  if (!code) return null;
   const coupon = await ctx.db
     .query("coupons")
     .withIndex("byCode", (q) => q.eq("code", code))
     .unique();
-  if (!coupon) fail("Coupon not found");
-  if (coupon.expiresAt !== undefined && coupon.expiresAt < Date.now()) fail("Coupon has expired");
-  if (coupon.usedCount >= coupon.maxUses) fail("Coupon has already been used");
+  if (!coupon) return null;
+  if (coupon.expiresAt !== undefined && coupon.expiresAt < Date.now()) return null;
+  if (coupon.usedCount >= coupon.maxUses) return null;
   return coupon;
 }
 
 /**
  * Coupon preview for checkout. The discount is applied to the SERVER cart
  * total; the client never supplies a total. Does not consume the coupon.
+ * A mutation so every guess is counted: a bad code is returned, not thrown,
+ * because a throw would roll back the rate-limit increment.
  */
-export const previewCoupon = query({
+export const previewCoupon = mutation({
   args: { code: v.string() },
   handler: async (ctx, { code }) => {
-    const user = await requireUserQuery(ctx);
+    const user = await requireUser(ctx);
+    await enforceRateLimit(ctx, `coupon:${user._id}`, COUPON_ATTEMPTS, COUPON_WINDOW_MS);
     const coupon = await usableCoupon(ctx, code);
+    if (!coupon) return { ok: false as const, error: COUPON_ERROR };
     const { total } = await loadCart(ctx, user._id);
     return {
+      ok: true as const,
       code: coupon.code,
       discountedTotal: roundMoney(total * (1 - coupon.discount)),
       discountPercent: Math.round(coupon.discount * 100),
@@ -90,7 +101,10 @@ export const create = mutation({
     let discount = 0;
     let appliedCode: string | undefined;
     if (couponCode && couponCode.trim()) {
+      await enforceRateLimit(ctx, `coupon:${user._id}`, COUPON_ATTEMPTS, COUPON_WINDOW_MS);
       const coupon = await usableCoupon(ctx, couponCode);
+      // Returned, not thrown, so the guess above stays counted; no order is placed.
+      if (!coupon) return { ok: false as const, error: COUPON_ERROR };
       await ctx.db.patch(coupon._id, { usedCount: coupon.usedCount + 1 });
       discount = roundMoney(subtotal * coupon.discount);
       appliedCode = coupon.code;
@@ -120,7 +134,7 @@ export const create = mutation({
       });
       await ctx.db.delete(ctx.db.normalizeId("cartItems", item.id)!);
     }
-    return { id: orderNumber, total, status: "PENDING" as const };
+    return { ok: true as const, id: orderNumber, total, status: "PENDING" as const };
   },
 });
 

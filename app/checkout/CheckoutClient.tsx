@@ -4,18 +4,18 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { useConvex, useConvexAuth, useMutation, useQuery } from "convex/react";
+import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { errorMessage } from "@/lib/errors";
 
 const COUPON_STORAGE_KEY = "checkout_coupon";
 
 export default function CheckoutClient() {
-  const convex = useConvex();
   const { isAuthenticated, isLoading: authLoading } = useConvexAuth();
   const cartData = useQuery(api.cart.get, isAuthenticated ? {} : "skip");
   const userData = useQuery(api.profile.get, isAuthenticated ? {} : "skip");
   const createOrder = useMutation(api.orders.create);
+  const previewCoupon = useMutation(api.orders.previewCoupon);
   const [isProcessing, setIsProcessing] = useState(false);
   const [couponCode, setCouponCode] = useState("");
   const [couponOpen, setCouponOpen] = useState(false);
@@ -51,10 +51,13 @@ export default function CheckoutClient() {
     }
 
     let cancelled = false;
-    convex
-      .query(api.orders.previewCoupon, { code })
+    previewCoupon({ code })
       .then((result) => {
         if (cancelled) return;
+        if (!result.ok) {
+          localStorage.removeItem(COUPON_STORAGE_KEY);
+          return;
+        }
         setCouponCode(result.code);
         setDiscountPercent(result.discountPercent);
         setDiscountedTotal(result.discountedTotal);
@@ -67,7 +70,7 @@ export default function CheckoutClient() {
     return () => {
       cancelled = true;
     };
-  }, [convex, isAuthenticated]);
+  }, [previewCoupon, isAuthenticated]);
 
   const isLoading =
     authLoading ||
@@ -82,9 +85,13 @@ export default function CheckoutClient() {
     setCouponError(null);
 
     try {
-      const result = await convex.query(api.orders.previewCoupon, {
-        code: couponCode.trim(),
-      });
+      const result = await previewCoupon({ code: couponCode.trim() });
+      if (!result.ok) {
+        setCouponError(result.error);
+        setDiscountedTotal(null);
+        setDiscountPercent(null);
+        return;
+      }
 
       setDiscountedTotal(result.discountedTotal);
       setDiscountPercent(result.discountPercent);
@@ -129,6 +136,15 @@ export default function CheckoutClient() {
       const order = await createOrder(
         appliedCouponCode ? { couponCode: appliedCouponCode } : {}
       );
+      if (!order.ok) {
+        // The coupon stopped being valid since the preview; no order was placed.
+        localStorage.removeItem(COUPON_STORAGE_KEY);
+        setCouponError(order.error);
+        setDiscountedTotal(null);
+        setDiscountPercent(null);
+        setIsProcessing(false);
+        return;
+      }
       localStorage.removeItem(COUPON_STORAGE_KEY);
       router.push(`/order?id=${encodeURIComponent(order.id)}`);
     } catch (error) {
