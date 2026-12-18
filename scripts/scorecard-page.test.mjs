@@ -179,6 +179,9 @@ test("no OSS{ / credential / token / cookie / local path in the data — curl AN
     [/[a-z0-9-]+\.convex\.cloud/, "convex deployment host"],
     [/\/Users\/[A-Za-z0-9]/, "home path"],
     [/\b[a-f0-9]{32,}\b/, "long hash"],
+    [/\b\d{1,3}(?:\.\d{1,3}){3}\b/, "IP address"],
+    [/::1\b/, "IPv6 loopback"],
+    [/Mozilla\/5\.0/, "browser user-agent"],
   ];
   for (const cell of allCells) {
     for (const field of ["curl", "output", "note", "role", "verdict"]) {
@@ -245,6 +248,107 @@ test("committed scorecard images carry no flag — bytes, and OCR when tesseract
       }
       assert.ok(!/OSS\{/.test(text), `${f} OCR text contains OSS{`);
     }
+  }
+});
+
+const GAPS_MD_PATH = path.join(ROOT, "docs", "security", "scorecard-logging-gaps.md");
+const SIEM_EVENT_FIELDS = ["eventType", "severity", "at", "actor", "endpoint", "outcome", "detail"];
+
+test("every row carries a SIEM block with the required shape; executed gaps are classified", () => {
+  for (const c of data.challenges) {
+    const s = c.siem;
+    assert.ok(s && typeof s.shown === "boolean", `#${c.n} missing siem.shown`);
+    assert.ok(Array.isArray(s.events), `#${c.n} siem.events must be an array`);
+    assert.ok(typeof s.oss === "string" && s.oss.length > 0, `#${c.n} missing siem.oss (OopsSec-side line)`);
+    if (s.shown) {
+      assert.ok(s.events.length >= 1, `#${c.n} shown but no events`);
+      for (const e of s.events) for (const f of SIEM_EVENT_FIELDS) assert.ok(e[f] !== undefined && e[f] !== "", `#${c.n} event missing ${f}`);
+      assert.ok(s.shot && fs.existsSync(path.join(ROOT, "public", s.shot)), `#${c.n} shown row missing committed SIEM screenshot`);
+    } else if (c.cells && c.cells.length) {
+      // An executed row that recorded no event must be an honest, classified gap.
+      assert.ok(s.gap && typeof s.gap.reason === "string" && s.gap.reason.length > 20, `#${c.n} executed no-event row needs a gap.reason`);
+      assert.ok(typeof s.gap.recommendation === "string" && s.gap.recommendation.length > 10, `#${c.n} gap needs a recommendation`);
+      assert.ok(typeof s.gap.worth === "boolean", `#${c.n} gap.worth must be boolean`);
+      assert.equal(s.shot, null, `#${c.n} no-event row must not carry a screenshot`);
+    } else {
+      // 34–38: verifier note, no runtime event, not a gap.
+      assert.ok(typeof s.note === "string" && s.note.length > 20, `#${c.n} writeup/inspection row needs a verifier note`);
+      assert.equal(s.gap, null, `#${c.n} writeup/inspection row must not be a logging gap`);
+    }
+  }
+});
+
+test("SIEM coverage counts are present and consistent, and exactly #17 records an event", () => {
+  const cov = data.coverage;
+  for (const f of ["siemShown", "siemScreenshot", "loggingGaps", "loggingGapsWorthLogging"]) {
+    assert.ok(typeof cov[f] === "number", `coverage.${f} missing`);
+  }
+  const shown = data.challenges.filter((c) => c.siem.shown);
+  assert.equal(cov.siemShown, shown.length, "siemShown count drift");
+  assert.equal(cov.siemShown, 1, "exactly one executed row should record a security event");
+  assert.equal(shown[0].n, 17, "the recorded event should be row #17 (CSRF on /api/tracking)");
+  assert.equal(shown[0].siem.events[0].eventType, "csrf_validation_failed", "#17 event type");
+  assert.equal(cov.loggingGaps, data.challenges.filter((c) => c.siem.gap).length, "loggingGaps count drift");
+  assert.equal(cov.loggingGapsWorthLogging, data.challenges.filter((c) => c.siem.gap && c.siem.gap.worth).length, "worth-logging count drift");
+  assert.ok(cov.loggingGaps >= 30, "most executed rows are honest logging gaps");
+});
+
+test("no OSS{ / IP / UA / token / clerk-id / non-demo email / local path in any SIEM text", () => {
+  const bad = [
+    [/OSS\{/, "OSS{ flag"],
+    [/hf_[A-Za-z0-9]/, "hf_ token"],
+    [/eyJ[A-Za-z0-9._-]{10,}/, "JWT"],
+    [/\b\d{1,3}(?:\.\d{1,3}){3}\b/, "IP address"],
+    [/::1\b/, "IPv6 loopback"],
+    [/Mozilla\/5\.0/, "browser user-agent"],
+    [/\b(?:user|sess|org|client)_[A-Za-z0-9]{6,}/, "Clerk id"],
+    [/\/Users\/[A-Za-z0-9]/, "home path"],
+    [/\b[a-f0-9]{32,}\b/, "long hash"],
+  ];
+  for (const c of data.challenges) {
+    const s = c.siem;
+    const strings = [
+      s.oss,
+      s.note || "",
+      s.correlation || "",
+      ...(s.gap ? [s.gap.reason, s.gap.recommendation] : []),
+      ...s.events.flatMap((e) => SIEM_EVENT_FIELDS.map((f) => e[f])),
+    ];
+    for (const str of strings) {
+      for (const [re, name] of bad) assert.ok(!re.test(str), `#${c.n}: ${name} leaked into a SIEM field: ${String(str).slice(0, 80)}`);
+      const emails = String(str).match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) || [];
+      for (const e of emails) assert.ok(DEMO_EMAILS.has(e.toLowerCase()), `#${c.n}: non-demo email in a SIEM field: ${e}`);
+    }
+  }
+});
+
+test("the page renders the Verified by — RealSec SIEM section (events, screenshot, gap) without raw HTML", () => {
+  assert.ok(pageSrc.includes("Verified by — RealSec SIEM"), "page renders the SIEM section heading");
+  assert.ok(/siem\.shown/.test(pageSrc), "page branches on siem.shown");
+  assert.ok(/siem\.events\.map/.test(pageSrc), "page renders each SIEM event");
+  assert.ok(/siem\.gap/.test(pageSrc) && /recommendation/.test(pageSrc), "page renders the logging-gap recommendation");
+  assert.ok(/siem\.oss/.test(pageSrc), "page renders the OopsSec-side line");
+  assert.ok(/src=\{siem\.shot\}/.test(pageSrc), "page renders the SIEM screenshot");
+  assert.ok(!pageSrc.includes("dangerouslySetInnerHTML"), "no raw HTML sink");
+});
+
+test("the capture script reads the matching event as admin, redacts it fail-closed, and never queries the SIEM from the page", () => {
+  const src = fs.readFileSync(CAPTURE_PATH, "utf8");
+  assert.ok(/listSecurityEvents/.test(src), "capture reads securityEvents as the demo admin");
+  assert.ok(/redactSiemEvent/.test(src), "capture builds a redacted event snapshot");
+  assert.ok(/refusing to write/.test(src), "capture fails closed before writing the SIEM screenshot");
+  // The page must render the committed snapshot only — never call Convex/SIEM at runtime.
+  assert.ok(!/useQuery|convex\/react|listSecurityEvents|fetch\(/.test(pageSrc), "page must not query the SIEM at runtime");
+});
+
+test("the logging-gaps report is generated, lists every gap row, and leaks nothing", () => {
+  assert.ok(fs.existsSync(GAPS_MD_PATH), "scorecard-logging-gaps.md must be generated");
+  const md = fs.readFileSync(GAPS_MD_PATH, "utf8");
+  for (const c of data.challenges.filter((x) => x.siem.gap)) {
+    assert.ok(md.includes(`| ${c.n} |`), `logging-gaps report missing row #${c.n}`);
+  }
+  for (const re of [/OSS\{/, /\b\d{1,3}(?:\.\d{1,3}){3}\b/, /Mozilla\/5\.0/, /\/Users\/[A-Za-z0-9]/]) {
+    assert.ok(!re.test(md), `logging-gaps report leaked ${re}`);
   }
 });
 

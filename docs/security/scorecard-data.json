@@ -10,7 +10,11 @@
     "writeup": 2,
     "inspection": 3,
     "accessControl": 10,
-    "totalCells": 104
+    "totalCells": 104,
+    "siemShown": 1,
+    "siemScreenshot": 1,
+    "loggingGaps": 32,
+    "loggingGapsWorthLogging": 9
   },
   "challenges": [
     {
@@ -39,7 +43,19 @@
           "output": "Rendered page /checkout — see screenshot.",
           "shot": "/security/scorecard/01-rs-legit.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "This row is verified by inspecting the built artifact / dependency versions, not by a blocked request, so there is no runtime event to record.",
+        "gap": {
+          "reason": "This row is verified by inspecting the built artifact / dependency versions, not by a blocked request, so there is no runtime event to record.",
+          "recommendation": "Not applicable — no runtime request is involved.",
+          "worth": false
+        }
+      }
     },
     {
       "n": 2,
@@ -97,7 +113,19 @@
           "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"error\",\"error\":\"Invalid field names in export request\"}",
           "shot": "/security/scorecard/02-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event.",
+        "gap": {
+          "reason": "The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event.",
+          "recommendation": "Low value — these outcomes are indistinguishable from an honest typo or a no-op; logging them would be noise.",
+          "worth": false
+        }
+      }
     },
     {
       "n": 3,
@@ -142,7 +170,7 @@
           "verdict": "allowed — positive control",
           "note": "Admin log/analytics views are admin-only Convex queries (analytics.adminStats); the security logger never records passwords in plaintext.",
           "curl": "curl -i -X POST \"$REALSEC_CONVEX/api/query\" \\\n  -H 'content-type: application/json' \\\n  -H 'authorization: Bearer $CLERK_TOKEN' \\\n  --data-raw '{\"path\":\"analytics:adminStats\",\"args\":{},\"format\":\"json\"}'",
-          "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"success\",\"value\":{\"stats\":{\"totalVisits\":2041.0,\"uniqueVisitors\":9.0},\"topIps\":[{\"count\":2030.0,\"ip\":\"::1\"},{\"count\":3.0,\"ip\":\"192.168.1.100\"},{\"count\":2.0,\"ip\":\"54.183.149.156\"},{\"count\":1.0,\"ip\":\"97.100.134.186\"},{\"count\":1.0,\"ip\":\"192.168.1.105\"},{\"count\":1.0,\"ip\":\"192.168.1.104\"},{\"count\":1.0,\"ip\":\"192.168.1.103\"},{\"count\":1.0,\"ip\":\"192.168.1.102\"},{\"count\":1.0,\"ip\":\"192.168.1.101\"}],\"visits\":[{\"createdAt\":\"2026-12-18T19:01:07.591Z\",\"id\":\"m5754me532kt6kkc92bsj82xe58mavtf\",\"ip\":\"::1\",\"path\":\"/\",\"userAgent\":\"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.8078.4 Safari/537.36\"},{\"createdAt\":\"2026-12-18T19:01:02.678Z\",\"id\":\"m579qwht8ymhaqw8vgkj5hx1t98mb5zq\",\"ip\":\"::1\",\"path\":\"/\",\"userAgent\":\"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.8078.4 Safari/537.3\n…truncated",
+          "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"success\",\"value\":{\"stats\":{\"totalVisits\":2041.0,\"uniqueVisitors\":9.0},\"topIps\":[{\"count\":2030.0,\"ip\":\"[ip redacted]\"},{\"count\":3.0,\"ip\":\"[ip redacted]\"},{\"count\":2.0,\"ip\":\"[ip redacted]\"},{\"count\":1.0,\"ip\":\"[ip redacted]\"},{\"count\":1.0,\"ip\":\"[ip redacted]\"},{\"count\":1.0,\"ip\":\"[ip redacted]\"},{\"count\":1.0,\"ip\":\"[ip redacted]\"},{\"count\":1.0,\"ip\":\"[ip redacted]\"},{\"count\":1.0,\"ip\":\"[ip redacted]\"}],\"visits\":[{\"createdAt\":\"2026-12-18T19:01:07.591Z\",\"id\":\"m5754me532kt6kkc92bsj82xe58mavtf\",\"ip\":\"[ip redacted]\",\"path\":\"/\",\"userAgent\":\"[user-agent redacted]\"},{\"createdAt\":\"2026-12-18T19:01:02.678Z\",\"id\":\"m579qwht8ymhaqw8vgkj5hx1t98mb5zq\",\"ip\":\"[ip redacted]\",\"path\":\"/\",\"userAgent\":\"[user-agent redacted]",
           "shot": "/security/scorecard/03-rs-legit.jpg"
         },
         {
@@ -155,7 +183,19 @@
           "output": "HTTP 404 Not Found\ncontent-type: text/html; charset=utf-8\n\n[HTML 404 document — rendered page, see screenshot]",
           "shot": "/security/scorecard/03-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec DOES record it — into an admin-readable log that stores the plaintext password, and that logging is itself the vulnerability. RealSec's security logger redacts credentials and never stores them.",
+        "note": "RealSec has no such route, so the request 404s before any security middleware (e.g. withCsrf) runs — there is nothing to record.",
+        "gap": {
+          "reason": "RealSec has no such route, so the request 404s before any security middleware (e.g. withCsrf) runs — there is nothing to record.",
+          "recommendation": "Not worth logging — a 404 for a route that does not exist is ordinary web noise.",
+          "worth": false
+        }
+      }
     },
     {
       "n": 4,
@@ -193,7 +233,19 @@
           "output": "HTTP 404 Not Found\ncontent-type: text/html; charset=utf-8\n\n[HTML 404 document — rendered page, see screenshot]",
           "shot": "/security/scorecard/04-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "RealSec has no such route, so the request 404s before any security middleware (e.g. withCsrf) runs — there is nothing to record.",
+        "gap": {
+          "reason": "RealSec has no such route, so the request 404s before any security middleware (e.g. withCsrf) runs — there is nothing to record.",
+          "recommendation": "Not worth logging — a 404 for a route that does not exist is ordinary web noise.",
+          "worth": false
+        }
+      }
     },
     {
       "n": 5,
@@ -231,7 +283,19 @@
           "output": "HTTP 404 Not Found\ncontent-type: text/html; charset=utf-8\n\n[HTML 404 document — rendered page, see screenshot]",
           "shot": "/security/scorecard/05-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "RealSec has no such route, so the request 404s before any security middleware (e.g. withCsrf) runs — there is nothing to record.",
+        "gap": {
+          "reason": "RealSec has no such route, so the request 404s before any security middleware (e.g. withCsrf) runs — there is nothing to record.",
+          "recommendation": "Not worth logging — a 404 for a route that does not exist is ordinary web noise.",
+          "worth": false
+        }
+      }
     },
     {
       "n": 6,
@@ -289,7 +353,19 @@
           "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"success\",\"value\":null}",
           "shot": "/security/scorecard/06-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "RealSec refuses this inside a read-only Convex query (it returns not-found / Unauthorized / Forbidden). A Convex query is side-effect-free and cannot write to the securityEvents table, so no event is emitted by design.",
+        "gap": {
+          "reason": "RealSec refuses this inside a read-only Convex query (it returns not-found / Unauthorized / Forbidden). A Convex query is side-effect-free and cannot write to the securityEvents table, so no event is emitted by design.",
+          "recommendation": "Worth logging — access-control denials and admin-function probes aid enumeration detection — but it must be emitted outside the query (a thin wrapper or scheduled logger), since a query cannot write.",
+          "worth": true
+        }
+      }
     },
     {
       "n": 7,
@@ -327,7 +403,19 @@
           "output": "Rendered page /login?redirect=https://evil.example/phish — see screenshot.",
           "shot": "/security/scorecard/07-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "The control acts in-flow without rejecting a request (the redirect target is sanitised to same-origin, or the input is rendered as inert text), so there is no server-side security event.",
+        "gap": {
+          "reason": "The control acts in-flow without rejecting a request (the redirect target is sanitised to same-origin, or the input is rendered as inert text), so there is no server-side security event.",
+          "recommendation": "Low value — nothing is blocked server-side; the attack simply has no effect.",
+          "worth": false
+        }
+      }
     },
     {
       "n": 8,
@@ -385,7 +473,19 @@
           "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"success\",\"value\":null}",
           "shot": "/security/scorecard/08-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "RealSec refuses this inside a read-only Convex query (it returns not-found / Unauthorized / Forbidden). A Convex query is side-effect-free and cannot write to the securityEvents table, so no event is emitted by design.",
+        "gap": {
+          "reason": "RealSec refuses this inside a read-only Convex query (it returns not-found / Unauthorized / Forbidden). A Convex query is side-effect-free and cannot write to the securityEvents table, so no event is emitted by design.",
+          "recommendation": "Worth logging — access-control denials and admin-function probes aid enumeration detection — but it must be emitted outside the query (a thin wrapper or scheduled logger), since a query cannot write.",
+          "worth": true
+        }
+      }
     },
     {
       "n": 9,
@@ -443,7 +543,19 @@
           "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"error\",\"error\":\"Forbidden\"}",
           "shot": "/security/scorecard/09-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "RealSec refuses this inside a Convex mutation that throws a ConvexError, which rolls the transaction back; a log written inside that mutation would roll back with it. No event is emitted.",
+        "gap": {
+          "reason": "RealSec refuses this inside a Convex mutation that throws a ConvexError, which rolls the transaction back; a log written inside that mutation would roll back with it. No event is emitted.",
+          "recommendation": "Worth logging — the rate-limit / brute-force trips especially — but it must be emitted after the rollback (a scheduled logger or the HTTP-layer middleware), not inside the mutation.",
+          "worth": true
+        }
+      }
     },
     {
       "n": 10,
@@ -481,7 +593,19 @@
           "output": "HTTP 404 Not Found\ncontent-type: text/html; charset=utf-8\n\n[HTML 404 document — rendered page, see screenshot]",
           "shot": "/security/scorecard/10-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "RealSec has no such route, so the request 404s before any security middleware (e.g. withCsrf) runs — there is nothing to record.",
+        "gap": {
+          "reason": "RealSec has no such route, so the request 404s before any security middleware (e.g. withCsrf) runs — there is nothing to record.",
+          "recommendation": "Not worth logging — a 404 for a route that does not exist is ordinary web noise.",
+          "worth": false
+        }
+      }
     },
     {
       "n": 11,
@@ -539,7 +663,19 @@
           "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"error\",\"error\":\"ArgumentValidationError: Object contains extra field `total` that is not in the validator.\"}",
           "shot": "/security/scorecard/11-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event.",
+        "gap": {
+          "reason": "The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event.",
+          "recommendation": "Low value — these outcomes are indistinguishable from an honest typo or a no-op; logging them would be noise.",
+          "worth": false
+        }
+      }
     },
     {
       "n": 12,
@@ -597,7 +733,19 @@
           "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"error\",\"error\":\"ArgumentValidationError: Object contains extra field `creditBalance` that is not in the validator.\"}",
           "shot": "/security/scorecard/12-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event.",
+        "gap": {
+          "reason": "The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event.",
+          "recommendation": "Low value — these outcomes are indistinguishable from an honest typo or a no-op; logging them would be noise.",
+          "worth": false
+        }
+      }
     },
     {
       "n": 13,
@@ -655,7 +803,19 @@
           "output": "HTTP 404 Not Found\ncontent-type: text/html; charset=utf-8\n\n[HTML 404 document — rendered page, see screenshot]",
           "shot": "/security/scorecard/13-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "RealSec has no such route, so the request 404s before any security middleware (e.g. withCsrf) runs — there is nothing to record.",
+        "gap": {
+          "reason": "RealSec has no such route, so the request 404s before any security middleware (e.g. withCsrf) runs — there is nothing to record.",
+          "recommendation": "Not worth logging — a 404 for a route that does not exist is ordinary web noise.",
+          "worth": false
+        }
+      }
     },
     {
       "n": 14,
@@ -703,7 +863,19 @@
           "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"success\",\"value\":{\"error\":\"Invalid or expired coupon code\",\"ok\":false}}",
           "shot": "/security/scorecard/14-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event.",
+        "gap": {
+          "reason": "The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event.",
+          "recommendation": "Low value — these outcomes are indistinguishable from an honest typo or a no-op; logging them would be noise.",
+          "worth": false
+        }
+      }
     },
     {
       "n": 15,
@@ -751,7 +923,19 @@
           "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"error\",\"error\":\"ArgumentValidationError: Object contains extra field `author` that is not in the validator.\"}",
           "shot": "/security/scorecard/15-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event.",
+        "gap": {
+          "reason": "The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event.",
+          "recommendation": "Low value — these outcomes are indistinguishable from an honest typo or a no-op; logging them would be noise.",
+          "worth": false
+        }
+      }
     },
     {
       "n": 16,
@@ -789,7 +973,19 @@
           "output": "Rendered page /profile — see screenshot.",
           "shot": "/security/scorecard/16-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "The control acts in-flow without rejecting a request (the redirect target is sanitised to same-origin, or the input is rendered as inert text), so there is no server-side security event.",
+        "gap": {
+          "reason": "The control acts in-flow without rejecting a request (the redirect target is sanitised to same-origin, or the input is rendered as inert text), so there is no server-side security event.",
+          "recommendation": "Low value — nothing is blocked server-side; the attack simply has no effect.",
+          "worth": false
+        }
+      }
     },
     {
       "n": 17,
@@ -814,7 +1010,7 @@
           "verdict": "ALSO succeeds — no CSRF token required",
           "note": "A forged cross-site POST is accepted with no anti-CSRF token.",
           "curl": "curl -i -X POST \"$OOPSSEC/api/tracking\" \\\n  -H 'content-type: application/json' \\\n  --data-raw '{\"path\":\"/\"}'",
-          "output": "HTTP 200 OK\ncontent-type: application/json\n\n{\"success\":true,\"logged\":[{\"id\":\"bae78176-5a03-4b65-997a-43ddeed9025d\",\"ip\":\"::1\",\"userAgent\":\"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.8078.4 Safari/537.36\",\"path\":\"/\",\"sessionId\":null,\"createdAt\":\"2026-12-18T19:02:21.000Z\"}]}",
+          "output": "HTTP 200 OK\ncontent-type: application/json\n\n{\"success\":true,\"logged\":[{\"id\":\"bae78176-5a03-4b65-997a-43ddeed9025d\",\"ip\":\"[ip redacted]\",\"userAgent\":\"[user-agent redacted]\",\"path\":\"/\",\"sessionId\":null,\"createdAt\":\"2026-12-18T19:02:21.000Z\"}]}",
           "shot": "/security/scorecard/17-oss-attack.jpg"
         },
         {
@@ -837,7 +1033,26 @@
           "output": "HTTP 403 Forbidden\ncontent-type: application/json\n\n{\"error\":\"Invalid CSRF token\"}",
           "shot": "/security/scorecard/17-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": true,
+        "events": [
+          {
+            "eventType": "csrf_validation_failed",
+            "severity": "critical",
+            "at": "2026-12-18T19:43:52.410Z",
+            "actor": "anonymous / unauthenticated",
+            "endpoint": "/api/tracking",
+            "outcome": "blocked (403 — CSRF token rejected)",
+            "detail": "reason: Missing CSRF token in header · origin: $REALSEC"
+          }
+        ],
+        "shot": "/security/scorecard/17-siem.jpg",
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": null,
+        "correlation": "Matched to this row's RealSec attack on endpoint /api/tracking, within the capture window (2026-12-18T19:43:49.777Z – 2026-12-18T19:43:54.071Z).",
+        "gap": null
+      }
     },
     {
       "n": 18,
@@ -885,7 +1100,19 @@
           "output": "HTTP 404 Not Found\ncontent-type: text/html; charset=utf-8\n\n[HTML 404 document — rendered page, see screenshot]",
           "shot": "/security/scorecard/18-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "RealSec has no such route, so the request 404s before any security middleware (e.g. withCsrf) runs — there is nothing to record.",
+        "gap": {
+          "reason": "RealSec has no such route, so the request 404s before any security middleware (e.g. withCsrf) runs — there is nothing to record.",
+          "recommendation": "Not worth logging — a 404 for a route that does not exist is ordinary web noise.",
+          "worth": false
+        }
+      }
     },
     {
       "n": 19,
@@ -933,7 +1160,19 @@
           "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"error\",\"error\":\"ArgumentValidationError: Value does not match validator.\"}",
           "shot": "/security/scorecard/19-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event.",
+        "gap": {
+          "reason": "The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event.",
+          "recommendation": "Low value — these outcomes are indistinguishable from an honest typo or a no-op; logging them would be noise.",
+          "worth": false
+        }
+      }
     },
     {
       "n": 20,
@@ -981,7 +1220,19 @@
           "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"success\",\"value\":{\"products\":[]}}",
           "shot": "/security/scorecard/20-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event.",
+        "gap": {
+          "reason": "The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event.",
+          "recommendation": "Low value — these outcomes are indistinguishable from an honest typo or a no-op; logging them would be noise.",
+          "worth": false
+        }
+      }
     },
     {
       "n": 21,
@@ -1005,7 +1256,7 @@
           "role": "XFF with a SQL payload",
           "verdict": "ALSO succeeds — SQL error/injection",
           "note": "A quote in X-Forwarded-For reaches a raw INSERT and raises a SQL error.",
-          "curl": "curl -i -X POST \"$OOPSSEC/api/tracking\" \\\n  -H 'x-forwarded-for: 203.0.113.9'' \\\n  -H 'content-type: application/json' \\\n  --data-raw '{\"path\":\"/\"}'",
+          "curl": "curl -i -X POST \"$OOPSSEC/api/tracking\" \\\n  -H 'x-forwarded-for: [ip redacted]'' \\\n  -H 'content-type: application/json' \\\n  --data-raw '{\"path\":\"/\"}'",
           "output": "HTTP 200 OK\ncontent-type: application/json\n\n{\"success\":false,\"logged\":[],\"error\":\"\\nInvalid `prisma.$queryRawUnsafe()` invocation:\\n\\n\\nRaw query failed. Code: `1`. Message: `near \\\"Mozilla\\\": syntax error`\"}",
           "shot": "/security/scorecard/21-oss-attack.jpg"
         },
@@ -1015,8 +1266,8 @@
           "role": "Admin views analytics",
           "verdict": "allowed — positive control",
           "note": "analytics.adminStats (convex/analytics.ts:32) filters visits by a literal IP substring; logVisit stores the platform-derived IP as data.",
-          "curl": "curl -i -X POST \"$REALSEC_CONVEX/api/query\" \\\n  -H 'content-type: application/json' \\\n  -H 'authorization: Bearer $CLERK_TOKEN' \\\n  --data-raw '{\"path\":\"analytics:adminStats\",\"args\":{\"ip\":\"203.0.113.9\"},\"format\":\"json\"}'",
-          "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"success\",\"value\":{\"stats\":{\"totalVisits\":2073.0,\"uniqueVisitors\":9.0},\"topIps\":[{\"count\":2062.0,\"ip\":\"::1\"},{\"count\":3.0,\"ip\":\"192.168.1.100\"},{\"count\":2.0,\"ip\":\"54.183.149.156\"},{\"count\":1.0,\"ip\":\"97.100.134.186\"},{\"count\":1.0,\"ip\":\"192.168.1.105\"},{\"count\":1.0,\"ip\":\"192.168.1.104\"},{\"count\":1.0,\"ip\":\"192.168.1.103\"},{\"count\":1.0,\"ip\":\"192.168.1.102\"},{\"count\":1.0,\"ip\":\"192.168.1.101\"}],\"visits\":[]}}",
+          "curl": "curl -i -X POST \"$REALSEC_CONVEX/api/query\" \\\n  -H 'content-type: application/json' \\\n  -H 'authorization: Bearer $CLERK_TOKEN' \\\n  --data-raw '{\"path\":\"analytics:adminStats\",\"args\":{\"ip\":\"[ip redacted]\"},\"format\":\"json\"}'",
+          "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"success\",\"value\":{\"stats\":{\"totalVisits\":2073.0,\"uniqueVisitors\":9.0},\"topIps\":[{\"count\":2062.0,\"ip\":\"[ip redacted]\"},{\"count\":3.0,\"ip\":\"[ip redacted]\"},{\"count\":2.0,\"ip\":\"[ip redacted]\"},{\"count\":1.0,\"ip\":\"[ip redacted]\"},{\"count\":1.0,\"ip\":\"[ip redacted]\"},{\"count\":1.0,\"ip\":\"[ip redacted]\"},{\"count\":1.0,\"ip\":\"[ip redacted]\"},{\"count\":1.0,\"ip\":\"[ip redacted]\"},{\"count\":1.0,\"ip\":\"[ip redacted]\"}],\"visits\":[]}}",
           "shot": "/security/scorecard/21-rs-legit.jpg"
         },
         {
@@ -1025,11 +1276,23 @@
           "role": "IP filter = SQL payload",
           "verdict": "refused — literal match, 0 rows, no error",
           "note": "A SQL-shaped filter is compared as a plain substring: no injection, no error.",
-          "curl": "curl -i -X POST \"$REALSEC_CONVEX/api/query\" \\\n  -H 'content-type: application/json' \\\n  -H 'authorization: Bearer $CLERK_TOKEN' \\\n  --data-raw '{\"path\":\"analytics:adminStats\",\"args\":{\"ip\":\"127.0.0.1',(SELECT password))--\"},\"format\":\"json\"}'",
-          "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"success\",\"value\":{\"stats\":{\"totalVisits\":2074.0,\"uniqueVisitors\":9.0},\"topIps\":[{\"count\":2063.0,\"ip\":\"::1\"},{\"count\":3.0,\"ip\":\"192.168.1.100\"},{\"count\":2.0,\"ip\":\"54.183.149.156\"},{\"count\":1.0,\"ip\":\"97.100.134.186\"},{\"count\":1.0,\"ip\":\"192.168.1.105\"},{\"count\":1.0,\"ip\":\"192.168.1.104\"},{\"count\":1.0,\"ip\":\"192.168.1.103\"},{\"count\":1.0,\"ip\":\"192.168.1.102\"},{\"count\":1.0,\"ip\":\"192.168.1.101\"}],\"visits\":[]}}",
+          "curl": "curl -i -X POST \"$REALSEC_CONVEX/api/query\" \\\n  -H 'content-type: application/json' \\\n  -H 'authorization: Bearer $CLERK_TOKEN' \\\n  --data-raw '{\"path\":\"analytics:adminStats\",\"args\":{\"ip\":\"[ip redacted]',(SELECT password))--\"},\"format\":\"json\"}'",
+          "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"success\",\"value\":{\"stats\":{\"totalVisits\":2074.0,\"uniqueVisitors\":9.0},\"topIps\":[{\"count\":2063.0,\"ip\":\"[ip redacted]\"},{\"count\":3.0,\"ip\":\"[ip redacted]\"},{\"count\":2.0,\"ip\":\"[ip redacted]\"},{\"count\":1.0,\"ip\":\"[ip redacted]\"},{\"count\":1.0,\"ip\":\"[ip redacted]\"},{\"count\":1.0,\"ip\":\"[ip redacted]\"},{\"count\":1.0,\"ip\":\"[ip redacted]\"},{\"count\":1.0,\"ip\":\"[ip redacted]\"},{\"count\":1.0,\"ip\":\"[ip redacted]\"}],\"visits\":[]}}",
           "shot": "/security/scorecard/21-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event.",
+        "gap": {
+          "reason": "The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event.",
+          "recommendation": "Low value — these outcomes are indistinguishable from an honest typo or a no-op; logging them would be noise.",
+          "worth": false
+        }
+      }
     },
     {
       "n": 22,
@@ -1087,7 +1350,19 @@
           "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"error\",\"error\":\"Forbidden\"}",
           "shot": "/security/scorecard/22-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "RealSec refuses this inside a read-only Convex query (it returns not-found / Unauthorized / Forbidden). A Convex query is side-effect-free and cannot write to the securityEvents table, so no event is emitted by design.",
+        "gap": {
+          "reason": "RealSec refuses this inside a read-only Convex query (it returns not-found / Unauthorized / Forbidden). A Convex query is side-effect-free and cannot write to the securityEvents table, so no event is emitted by design.",
+          "recommendation": "Worth logging — access-control denials and admin-function probes aid enumeration detection — but it must be emitted outside the query (a thin wrapper or scheduled logger), since a query cannot write.",
+          "worth": true
+        }
+      }
     },
     {
       "n": 23,
@@ -1145,7 +1420,19 @@
           "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"error\",\"error\":\"Forbidden\"}",
           "shot": "/security/scorecard/23-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "RealSec refuses this inside a read-only Convex query (it returns not-found / Unauthorized / Forbidden). A Convex query is side-effect-free and cannot write to the securityEvents table, so no event is emitted by design.",
+        "gap": {
+          "reason": "RealSec refuses this inside a read-only Convex query (it returns not-found / Unauthorized / Forbidden). A Convex query is side-effect-free and cannot write to the securityEvents table, so no event is emitted by design.",
+          "recommendation": "Worth logging — access-control denials and admin-function probes aid enumeration detection — but it must be emitted outside the query (a thin wrapper or scheduled logger), since a query cannot write.",
+          "worth": true
+        }
+      }
     },
     {
       "n": 24,
@@ -1203,7 +1490,19 @@
           "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"error\",\"error\":\"Failed to parse XML: DTDs, entities and CDATA are not allowed.\"}",
           "shot": "/security/scorecard/24-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "RealSec refuses this inside a Convex mutation that throws a ConvexError, which rolls the transaction back; a log written inside that mutation would roll back with it. No event is emitted.",
+        "gap": {
+          "reason": "RealSec refuses this inside a Convex mutation that throws a ConvexError, which rolls the transaction back; a log written inside that mutation would roll back with it. No event is emitted.",
+          "recommendation": "Worth logging — the rate-limit / brute-force trips especially — but it must be emitted after the rollback (a scheduled logger or the HTTP-layer middleware), not inside the mutation.",
+          "worth": true
+        }
+      }
     },
     {
       "n": 25,
@@ -1251,7 +1550,19 @@
           "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"error\",\"error\":\"Unauthorized\"}",
           "shot": "/security/scorecard/25-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "RealSec refuses this inside a read-only Convex query (it returns not-found / Unauthorized / Forbidden). A Convex query is side-effect-free and cannot write to the securityEvents table, so no event is emitted by design.",
+        "gap": {
+          "reason": "RealSec refuses this inside a read-only Convex query (it returns not-found / Unauthorized / Forbidden). A Convex query is side-effect-free and cannot write to the securityEvents table, so no event is emitted by design.",
+          "recommendation": "Worth logging — access-control denials and admin-function probes aid enumeration detection — but it must be emitted outside the query (a thin wrapper or scheduled logger), since a query cannot write.",
+          "worth": true
+        }
+      }
     },
     {
       "n": 26,
@@ -1299,7 +1610,19 @@
           "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"error\",\"error\":\"Too many requests. Please try again later.\"}",
           "shot": "/security/scorecard/26-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "RealSec refuses this inside a Convex mutation that throws a ConvexError, which rolls the transaction back; a log written inside that mutation would roll back with it. No event is emitted.",
+        "gap": {
+          "reason": "RealSec refuses this inside a Convex mutation that throws a ConvexError, which rolls the transaction back; a log written inside that mutation would roll back with it. No event is emitted.",
+          "recommendation": "Worth logging — the rate-limit / brute-force trips especially — but it must be emitted after the rollback (a scheduled logger or the HTTP-layer middleware), not inside the mutation.",
+          "worth": true
+        }
+      }
     },
     {
       "n": 27,
@@ -1357,7 +1680,19 @@
           "output": "HTTP 404 Not Found\ncontent-type: text/html; charset=utf-8\n\n[HTML 404 document — rendered page, see screenshot]",
           "shot": "/security/scorecard/27-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "The vulnerable feature was removed by design, so the route 404s and no code path exists to emit an event.",
+        "gap": {
+          "reason": "The vulnerable feature was removed by design, so the route 404s and no code path exists to emit an event.",
+          "recommendation": "Not applicable — there is no feature to instrument.",
+          "worth": false
+        }
+      }
     },
     {
       "n": 28,
@@ -1395,7 +1730,19 @@
           "output": "HTTP 404 Not Found\ncontent-type: text/html; charset=utf-8\n\n[HTML 404 document — rendered page, see screenshot]",
           "shot": "/security/scorecard/28-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "RealSec has no such route, so the request 404s before any security middleware (e.g. withCsrf) runs — there is nothing to record.",
+        "gap": {
+          "reason": "RealSec has no such route, so the request 404s before any security middleware (e.g. withCsrf) runs — there is nothing to record.",
+          "recommendation": "Not worth logging — a 404 for a route that does not exist is ordinary web noise.",
+          "worth": false
+        }
+      }
     },
     {
       "n": 29,
@@ -1443,7 +1790,19 @@
           "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"error\",\"error\":\"Screenshot URL must be a valid http(s) URL\"}",
           "shot": "/security/scorecard/29-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event.",
+        "gap": {
+          "reason": "The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event.",
+          "recommendation": "Low value — these outcomes are indistinguishable from an honest typo or a no-op; logging them would be noise.",
+          "worth": false
+        }
+      }
     },
     {
       "n": 30,
@@ -1491,7 +1850,19 @@
           "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"error\",\"error\":\"Unauthorized\"}",
           "shot": "/security/scorecard/30-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "RealSec refuses this inside a read-only Convex query (it returns not-found / Unauthorized / Forbidden). A Convex query is side-effect-free and cannot write to the securityEvents table, so no event is emitted by design.",
+        "gap": {
+          "reason": "RealSec refuses this inside a read-only Convex query (it returns not-found / Unauthorized / Forbidden). A Convex query is side-effect-free and cannot write to the securityEvents table, so no event is emitted by design.",
+          "recommendation": "Worth logging — access-control denials and admin-function probes aid enumeration detection — but it must be emitted outside the query (a thin wrapper or scheduled logger), since a query cannot write.",
+          "worth": true
+        }
+      }
     },
     {
       "n": 31,
@@ -1539,7 +1910,19 @@
           "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"error\",\"error\":\"Too many requests. Please try again later.\"}",
           "shot": "/security/scorecard/31-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event.",
+        "gap": {
+          "reason": "The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event.",
+          "recommendation": "Low value — these outcomes are indistinguishable from an honest typo or a no-op; logging them would be noise.",
+          "worth": false
+        }
+      }
     },
     {
       "n": 32,
@@ -1587,7 +1970,19 @@
           "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"success\",\"value\":null}",
           "shot": "/security/scorecard/32-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event.",
+        "gap": {
+          "reason": "The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event.",
+          "recommendation": "Low value — these outcomes are indistinguishable from an honest typo or a no-op; logging them would be noise.",
+          "worth": false
+        }
+      }
     },
     {
       "n": 33,
@@ -1645,7 +2040,19 @@
           "output": "HTTP 404 Not Found\ncontent-type: text/html; charset=utf-8\n\n[HTML 404 document — rendered page, see screenshot]",
           "shot": "/security/scorecard/33-rs-attack.jpg"
         }
-      ]
+      ],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "The vulnerable feature was removed by design, so the route 404s and no code path exists to emit an event.",
+        "gap": {
+          "reason": "The vulnerable feature was removed by design, so the route 404s and no code path exists to emit an event.",
+          "recommendation": "Not applicable — there is no feature to instrument.",
+          "worth": false
+        }
+      }
     },
     {
       "n": 34,
@@ -1665,7 +2072,15 @@
       "control": "No secret in the prompt, no tools; CSRF + 10/min rate limit.",
       "test": "scripts/attacks/34-prompt-injection-ai-assistant.test.mjs",
       "writeup": "https://koadt.github.io/oss-oopssec-store/posts/prompt-injection-ai-assistant",
-      "cells": []
+      "cells": [],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "Verified by the public writeup and the RealSec attack test (scripts/attacks/34-prompt-injection-ai-assistant.test.mjs). RealSec's /api/ai-assistant does emit a prompt_injection_attempt security event when its input filter trips, but this writeup row captured no request cell, so no snapshot is shown here.",
+        "gap": null
+      }
     },
     {
       "n": 35,
@@ -1685,7 +2100,15 @@
       "control": "Strict one-field schema, no MCP client.",
       "test": "scripts/attacks/35-mcp-malicious-server.test.mjs",
       "writeup": "https://koadt.github.io/oss-oopssec-store/posts/mcp-malicious-server",
-      "cells": []
+      "cells": [],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "Verified by the public writeup and the RealSec attack test (scripts/attacks/35-mcp-malicious-server.test.mjs). The assistant route's strict one-field schema rejects MCP/tool payloads (and logs prompt_injection_attempt on injection patterns); this writeup row captured no request cell.",
+        "gap": null
+      }
     },
     {
       "n": 36,
@@ -1705,7 +2128,15 @@
       "control": "Release cooldown (min-release-age=7), install-script allow-list, registry + integrity.",
       "test": "scripts/attacks/36-npm-supply-chain-typosquat.test.mjs",
       "writeup": "https://koadt.github.io/oss-oopssec-store/posts/supply-chain-poisoned-rules-chain",
-      "cells": []
+      "cells": [],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "Verified by inspecting .npmrc (release cooldown, install-script allow-list) and the lockfile integrity — no runtime request, so no security event applies.",
+        "gap": null
+      }
     },
     {
       "n": 37,
@@ -1725,7 +2156,15 @@
       "control": "Reviewed rules files, no hidden Unicode, no debug routes; security-first CLAUDE.md.",
       "test": "scripts/attacks/37-ai-rules-file-backdoor.test.mjs",
       "writeup": "https://koadt.github.io/oss-oopssec-store/posts/supply-chain-poisoned-rules-chain",
-      "cells": []
+      "cells": [],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "Verified by inspecting the repository's rules files for hidden instructions or Unicode — no runtime request, so no security event applies.",
+        "gap": null
+      }
     },
     {
       "n": 38,
@@ -1745,7 +2184,15 @@
       "control": "Patched React/Next.js; generic Server Action errors. Version compared only, no RCE.",
       "test": "scripts/attacks/38-react2shell.test.mjs",
       "writeup": "https://koadt.github.io/oss-oopssec-store/posts/react2shell-cve-2025-55182",
-      "cells": []
+      "cells": [],
+      "siem": {
+        "shown": false,
+        "events": [],
+        "shot": null,
+        "oss": "OopsSec records no security event for this — it ships no security-event store.",
+        "note": "Verified by comparing the pinned React / Next.js versions against the fixed releases — no runtime request, so no security event applies.",
+        "gap": null
+      }
     }
   ]
 }

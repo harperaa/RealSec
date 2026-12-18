@@ -100,8 +100,115 @@ function CellCard({ cell, n }: { cell: Cell; n: number }) {
   );
 }
 
+type SiemEvent = {
+  eventType: string;
+  severity: string;
+  at: string;
+  actor: string;
+  endpoint: string;
+  outcome: string;
+  detail: string;
+};
+type Siem = {
+  shown: boolean;
+  events: SiemEvent[];
+  shot: string | null;
+  oss: string;
+  note: string | null;
+  correlation?: string | null;
+  gap: { reason: string; recommendation: string; worth: boolean } | null;
+};
+
+function Field({ label, value, valueClass }: { label: string; value: string; valueClass?: string }) {
+  return (
+    <span>
+      <span className="text-slate-500">{label}: </span>
+      <span className={valueClass}>{value}</span>
+    </span>
+  );
+}
+
+/**
+ * "Verified by — RealSec SIEM" — a STATIC, redacted snapshot captured during the
+ * evidence run (signed in as the seeded demo admin). The page renders this
+ * committed data only; it never queries the SIEM at runtime and /monitoring/siem
+ * stays admin-only. Rows that recorded no event say so and show the logging-gap
+ * reason + recommendation (see docs/security/scorecard-logging-gaps.md); nothing
+ * is fabricated.
+ */
+function SiemSection({ siem, n }: { siem: Siem; n: number }) {
+  return (
+    <div className="rounded border border-indigo-500/25 bg-indigo-500/[0.05] p-3">
+      <div className="mb-1.5 flex flex-wrap items-center gap-2">
+        <span className="text-[11px] font-semibold text-indigo-300">Verified by — RealSec SIEM</span>
+        {siem.shown ? (
+          <Badge text="event recorded" className="border-indigo-500/40 bg-indigo-500/10 text-indigo-200" />
+        ) : siem.gap ? (
+          <Badge text="no event — logging gap" className="border-amber-500/40 bg-amber-500/10 text-amber-300" />
+        ) : (
+          <Badge text="no runtime event" className="border-slate-500/40 bg-slate-500/10 text-slate-300" />
+        )}
+      </div>
+
+      {siem.shown ? (
+        <>
+          {siem.events.map((e, i) => (
+            <div
+              key={i}
+              className="mb-2 rounded border border-slate-700/60 bg-[#0b1020] p-2 text-[11px] leading-relaxed break-words text-slate-200"
+            >
+              <div className="flex flex-wrap gap-x-3 gap-y-0.5">
+                <Field label="event" value={e.eventType} valueClass="text-indigo-300" />
+                <Field label="severity" value={e.severity} />
+                <Field label="time" value={e.at} />
+              </div>
+              <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5">
+                <Field label="actor" value={e.actor} />
+                <Field label="target" value={e.endpoint} />
+                <Field label="outcome" value={e.outcome} />
+              </div>
+              {e.detail ? (
+                <div className="mt-0.5">
+                  <Field label="detail" value={e.detail} />
+                </div>
+              ) : null}
+            </div>
+          ))}
+          {siem.correlation ? <p className="text-[10px] text-slate-500">{siem.correlation}</p> : null}
+          {siem.shot ? (
+            // eslint-disable-next-line @next/next/no-img-element -- static same-origin evidence JPEG, no optimization needed
+            <img
+              src={siem.shot}
+              alt={`RealSec SIEM entry — challenge #${n}`}
+              loading="lazy"
+              decoding="async"
+              className="mt-2 w-full rounded border border-indigo-500/20"
+            />
+          ) : null}
+        </>
+      ) : (
+        <>
+          <p className="text-[11px] leading-snug break-words text-slate-300">
+            <span className="text-slate-400">No security event recorded. </span>
+            {siem.note}
+          </p>
+          {siem.gap ? (
+            <p className="mt-1 text-[11px] leading-snug break-words text-slate-500">
+              <span className="text-amber-300/80">Recommendation: </span>
+              {siem.gap.recommendation}
+            </p>
+          ) : null}
+        </>
+      )}
+
+      <p className="mt-1.5 text-[10px] leading-snug break-words text-slate-500">{siem.oss}</p>
+    </div>
+  );
+}
+
 function Row({ c }: { c: Challenge }) {
   const matrix = hasCells(c);
+  const siem = (c as { siem?: Siem }).siem;
   return (
     <details className="group border-b border-slate-800/70">
       <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-2 px-2 py-3 hover:bg-slate-800/30">
@@ -173,6 +280,8 @@ function Row({ c }: { c: Challenge }) {
             challenge writeup ↗
           </a>
         </div>
+
+        {siem ? <SiemSection siem={siem} n={c.n} /> : null}
       </div>
     </details>
   );
@@ -202,7 +311,9 @@ export default function SecurityScorecardPage() {
             <span className="text-red-300">OopsSec</span> cells run against a local, localhost-only copy of the
             vulnerable app that is never deployed; the <span className="text-emerald-300">RealSec</span> cells are
             signed in as the seeded dev demo accounts and hit the real Convex HTTP API or routes. Expand any row for the
-            exact curl command, response and screenshot of every cell.
+            exact curl command, response and screenshot of every cell, plus a{" "}
+            <span className="text-indigo-300">Verified by — RealSec SIEM</span> panel at the bottom showing the security
+            event RealSec recorded for that attack (or, honestly, that none was recorded and why).
           </p>
           <p className="mt-3 max-w-3xl text-xs leading-relaxed text-slate-500">{note}</p>
 

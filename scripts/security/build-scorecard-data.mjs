@@ -183,6 +183,151 @@ const META = {
   },
 };
 
+// ---------------------------------------------------------------- SIEM wiring
+// Each executed row's "Verified by — RealSec SIEM" section renders a STATIC,
+// redacted snapshot captured during the evidence run (signed in as the seeded
+// demo admin) — the page never queries the SIEM at runtime. Among the 33
+// executed rows only #17 (tokenless POST /api/tracking → 403 via withCsrf)
+// produces a RealSec security event; every other RealSec attack is refused in a
+// place that architecturally cannot emit one (a read-only Convex query, a
+// mutation that throws and rolls back, a validator rejection, or a 404 before
+// any security middleware). Those are surfaced honestly as logging gaps, NOT
+// papered over — see docs/security/scorecard-logging-gaps.md.
+const SIEM_MECH = {
+  queryAuthz: {
+    reason:
+      "RealSec refuses this inside a read-only Convex query (it returns not-found / Unauthorized / Forbidden). A Convex query is side-effect-free and cannot write to the securityEvents table, so no event is emitted by design.",
+    recommendation:
+      "Worth logging — access-control denials and admin-function probes aid enumeration detection — but it must be emitted outside the query (a thin wrapper or scheduled logger), since a query cannot write.",
+    worth: true,
+  },
+  mutationThrow: {
+    reason:
+      "RealSec refuses this inside a Convex mutation that throws a ConvexError, which rolls the transaction back; a log written inside that mutation would roll back with it. No event is emitted.",
+    recommendation:
+      "Worth logging — the rate-limit / brute-force trips especially — but it must be emitted after the rollback (a scheduled logger or the HTTP-layer middleware), not inside the mutation.",
+    worth: true,
+  },
+  inputData: {
+    reason:
+      "The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event.",
+    recommendation:
+      "Low value — these outcomes are indistinguishable from an honest typo or a no-op; logging them would be noise.",
+    worth: false,
+  },
+  route404: {
+    reason:
+      "RealSec has no such route, so the request 404s before any security middleware (e.g. withCsrf) runs — there is nothing to record.",
+    recommendation: "Not worth logging — a 404 for a route that does not exist is ordinary web noise.",
+    worth: false,
+  },
+  featureRemoved: {
+    reason: "The vulnerable feature was removed by design, so the route 404s and no code path exists to emit an event.",
+    recommendation: "Not applicable — there is no feature to instrument.",
+    worth: false,
+  },
+  clientSide: {
+    reason:
+      "The control acts in-flow without rejecting a request (the redirect target is sanitised to same-origin, or the input is rendered as inert text), so there is no server-side security event.",
+    recommendation: "Low value — nothing is blocked server-side; the attack simply has no effect.",
+    worth: false,
+  },
+  inspection: {
+    reason:
+      "This row is verified by inspecting the built artifact / dependency versions, not by a blocked request, so there is no runtime event to record.",
+    recommendation: "Not applicable — no runtime request is involved.",
+    worth: false,
+  },
+};
+
+// Mechanism per executed row that records NO event (#17 is the one that does).
+const SIEM_MECH_BY_ROW = {
+  1: "inspection", 2: "inputData", 3: "route404", 4: "route404", 5: "route404",
+  6: "queryAuthz", 7: "clientSide", 8: "queryAuthz", 9: "mutationThrow", 10: "route404",
+  11: "inputData", 12: "inputData", 13: "route404", 14: "inputData", 15: "inputData",
+  16: "clientSide", 18: "route404", 19: "inputData", 20: "inputData", 21: "inputData",
+  22: "queryAuthz", 23: "queryAuthz", 24: "mutationThrow", 25: "queryAuthz", 26: "mutationThrow",
+  27: "featureRemoved", 28: "route404", 29: "inputData", 30: "queryAuthz", 31: "inputData",
+  32: "inputData", 33: "featureRemoved",
+};
+
+const OSS_SIEM_DEFAULT = "OopsSec records no security event for this — it ships no security-event store.";
+const OSS_SIEM_OVERRIDE = {
+  3: "OopsSec DOES record it — into an admin-readable log that stores the plaintext password, and that logging is itself the vulnerability. RealSec's security logger redacts credentials and never stores them.",
+};
+
+// 34–38 have no matrix cell: a verifier note, and no runtime event applies.
+const SIEM_VERIFIER = {
+  34: "Verified by the public writeup and the RealSec attack test (scripts/attacks/34-prompt-injection-ai-assistant.test.mjs). RealSec's /api/ai-assistant does emit a prompt_injection_attempt security event when its input filter trips, but this writeup row captured no request cell, so no snapshot is shown here.",
+  35: "Verified by the public writeup and the RealSec attack test (scripts/attacks/35-mcp-malicious-server.test.mjs). The assistant route's strict one-field schema rejects MCP/tool payloads (and logs prompt_injection_attempt on injection patterns); this writeup row captured no request cell.",
+  36: "Verified by inspecting .npmrc (release cooldown, install-script allow-list) and the lockfile integrity — no runtime request, so no security event applies.",
+  37: "Verified by inspecting the repository's rules files for hidden instructions or Unicode — no runtime request, so no security event applies.",
+  38: "Verified by comparing the pinned React / Next.js versions against the fixed releases — no runtime request, so no security event applies.",
+};
+
+// Extra fail-closed scrub for SIEM strings on top of redactEvidence: mask any IP
+// (incl. ::1), Clerk-style id or long opaque id that slipped through, then
+// assertClean + reject OSS{. The capture already redacts; this re-checks.
+function cleanSiemString(s, where) {
+  let out = redactEvidence(String(s ?? ""));
+  out = out
+    .replace(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g, "[ip]")
+    .replace(/\b(?:[0-9a-fA-F]{1,4}:){3,}[0-9a-fA-F]{0,4}\b/g, "[ip]")
+    .replace(/::1\b/g, "[ip]")
+    .replace(/\b(?:user|sess|org|client|orguser)_[A-Za-z0-9]+\b/g, "[id]");
+  assertClean(out, where);
+  if (/OSS\{/.test(out)) throw new Error(`${where}: OSS{ leaked into a SIEM field`);
+  if (/\b\d{1,3}(?:\.\d{1,3}){3}\b/.test(out)) throw new Error(`${where}: a raw IPv4 survived into a SIEM field`);
+  return out;
+}
+
+const SIEM_EVENT_FIELDS = ["eventType", "severity", "at", "actor", "endpoint", "outcome", "detail"];
+function cleanSiemEvent(e, where) {
+  const out = {};
+  for (const k of SIEM_EVENT_FIELDS) out[k] = cleanSiemString(e[k], `${where}.${k}`);
+  return out;
+}
+
+// Build the published, re-validated `siem` block for one row.
+function buildSiem(n, row) {
+  const oss = cleanSiemString(OSS_SIEM_OVERRIDE[n] || OSS_SIEM_DEFAULT, `#${n} siem.oss`);
+
+  // 34–38: verifier note, no runtime event, not a logging gap.
+  if (n >= 34) {
+    return { shown: false, events: [], shot: null, oss, note: cleanSiemString(SIEM_VERIFIER[n], `#${n} siem.note`), gap: null };
+  }
+
+  const captured = row && row.siem;
+  const shown = !!(captured && captured.shown && Array.isArray(captured.events) && captured.events.length);
+  if (shown) {
+    const events = captured.events.map((e, i) => cleanSiemEvent(e, `#${n} siem.event[${i}]`));
+    let shot = null;
+    if (captured.shot) {
+      if (!fs.existsSync(path.join(SHOTS_DIR, path.basename(captured.shot))))
+        throw new Error(`#${n}: SIEM screenshot ${captured.shot} is missing on disk`);
+      shot = captured.shot;
+    }
+    const win = captured.window || {};
+    const correlation = win.attackEndpoint
+      ? cleanSiemString(
+          `Matched to this row's RealSec attack on endpoint ${win.attackEndpoint}, within the capture window (${win.since} – ${win.until}).`,
+          `#${n} siem.correlation`,
+        )
+      : null;
+    return { shown: true, events, shot, oss, note: null, correlation, gap: null };
+  }
+
+  // Executed row that recorded no event → an honest logging gap.
+  const mech = SIEM_MECH[SIEM_MECH_BY_ROW[n]];
+  if (!mech) throw new Error(`#${n}: no SIEM mechanism classification`);
+  const gap = {
+    reason: cleanSiemString(mech.reason, `#${n} siem.gap.reason`),
+    recommendation: cleanSiemString(mech.recommendation, `#${n} siem.gap.recommendation`),
+    worth: mech.worth,
+  };
+  return { shown: false, events: [], shot: null, oss, note: gap.reason, gap };
+}
+
 // Pull the committed context for a challenge and validate it fail-closed.
 // This is reviewed, hand-authored prose (not captured evidence), so it is stored
 // verbatim — but assertClean + the OSS{ check still REJECT any flag, token, JWT
@@ -249,6 +394,54 @@ function writeScorecardMd(challenges) {
   fs.writeFileSync(SCORECARD_MD, next, "utf8");
 }
 
+// Generate the standalone logging-gaps report (for the PM / owner) from the
+// SAME data the page renders, so it never drifts. Lists every executed row that
+// recorded no RealSec security event, with the architectural reason and a
+// recommendation on whether it is worth adding logging.
+const GAPS_MD = path.join(ROOT, "docs", "security", "scorecard-logging-gaps.md");
+
+function writeLoggingGapsMd(challenges) {
+  const shownRow = challenges.find((c) => c.siem && c.siem.shown);
+  const gaps = challenges.filter((c) => c.siem && c.siem.gap);
+  const worth = gaps.filter((c) => c.siem.gap.worth);
+  const rows = gaps
+    .map((c) => `| ${c.n} | ${mdEscape(c.name)} | ${mdEscape(c.siem.gap.reason)} | ${mdEscape(c.siem.gap.recommendation)} | ${c.siem.gap.worth ? "Yes" : "No"} |`)
+    .join("\n");
+  const md =
+    `<!-- GENERATED by scripts/security/build-scorecard-data.mjs — do not edit by hand. -->\n\n` +
+    `# Scorecard — RealSec logging gaps\n\n` +
+    `Each executed scorecard row attacks RealSec's real equivalent feature. This report lists, honestly,\n` +
+    `which of those blocked attacks RealSec records as a **security event** in its SIEM\n` +
+    `(\`securityEvents\` Convex table, shown at \`/dashboard/security\` and \`/monitoring/siem\`) — and which do not,\n` +
+    `with the reason and a recommendation. Nothing here was fabricated or silently \"fixed\": where an attack\n` +
+    `produced no event, the row says so and is listed below.\n\n` +
+    `## What records an event today\n\n` +
+    `Of the ${challenges.filter((c) => c.cells.length).length} executed rows, **${challenges.filter((c) => c.siem && c.siem.shown).length}** produces a RealSec security event:\n` +
+    (shownRow
+      ? `**#${shownRow.n} ${mdEscape(shownRow.name)}** — the tokenless cross-site \`POST /api/tracking\` is refused by \`withCsrf\`, which emits a \`csrf_validation_failed\` event. That snapshot is captured and rendered on the public page.\n\n`
+      : `none.\n\n`) +
+    `The only runtime writers of security events are the HTTP-layer middleware \`withCsrf\` (\`csrf_validation_failed\`)\n` +
+    `and \`withRateLimit\` (\`rate_limit_exceeded\`), plus \`/api/ai-assistant\` (\`prompt_injection_attempt\`). Convex\n` +
+    `queries are side-effect-free and cannot write; a denying mutation throws and rolls its transaction back\n` +
+    `(so an in-mutation log would roll back too); and a request to a route that does not exist 404s before any\n` +
+    `security middleware runs.\n\n` +
+    `## Logging gaps (${gaps.length} rows; ${worth.length} judged worth logging)\n\n` +
+    `| # | Challenge | Why no event is recorded | Recommendation | Worth logging? |\n` +
+    `|---|---|---|---|---|\n` +
+    `${rows}\n\n` +
+    `## Recommendation summary\n\n` +
+    `The ${worth.length} rows marked **Yes** are access-control denials and privileged-function / rate-limit\n` +
+    `trips (IDOR/BOLA/BFLA, forged-token and admin-function probes, the gift-card brute-force throttle). They are\n` +
+    `worth recording for detection, but — because Convex queries cannot write and denying mutations roll back —\n` +
+    `each must be emitted **outside** the denying function: a thin logging wrapper, a scheduled logger, or at the\n` +
+    `HTTP layer. That is a deliberate feature, **not** shipped in this PR; adding broad in-query/in-mutation\n` +
+    `logging would either be impossible (queries) or roll back (mutations). The remaining rows are bad-input\n` +
+    `no-ops, 404s, inspection facts, or client-side sanitisation, where an event would be noise.\n`;
+  if (/OSS\{/.test(md)) throw new Error("Redaction failed: OSS{ survived into scorecard-logging-gaps.md");
+  assertClean(md, "scorecard-logging-gaps.md");
+  fs.writeFileSync(GAPS_MD, md, "utf8");
+}
+
 function main() {
   if (!fs.existsSync(CELLS)) {
     throw new Error(`Missing ${path.relative(ROOT, CELLS)} — run scripts/parity/capture-scorecard-exploits.mjs first.`);
@@ -288,6 +481,7 @@ function main() {
         test: m.test,
         writeup: m.writeup,
         cells,
+        siem: buildSiem(n, row),
       };
     }
 
@@ -309,6 +503,7 @@ function main() {
       test: m.test,
       writeup: m.writeup,
       cells: [],
+      siem: buildSiem(n, null),
     };
   });
 
@@ -323,6 +518,10 @@ function main() {
     inspection: challenges.filter((c) => c.label === "Inspection").length,
     accessControl: challenges.filter((c) => c.accessControl).length,
     totalCells: exec.reduce((a, c) => a + c.cells.length, 0),
+    siemShown: challenges.filter((c) => c.siem && c.siem.shown).length,
+    siemScreenshot: challenges.filter((c) => c.siem && c.siem.shot).length,
+    loggingGaps: challenges.filter((c) => c.siem && c.siem.gap).length,
+    loggingGapsWorthLogging: challenges.filter((c) => c.siem && c.siem.gap && c.siem.gap.worth).length,
   };
 
   const data = {
@@ -335,14 +534,22 @@ function main() {
 
   const json = JSON.stringify(data, null, 2) + "\n";
   if (/OSS\{/.test(json)) throw new Error("Redaction failed: an OSS{ flag survived into the output");
+  if (/\b\d{1,3}(?:\.\d{1,3}){3}\b/.test(json)) throw new Error("Redaction failed: a raw IPv4 address survived into the output");
+  if (/::1\b/.test(json)) throw new Error("Redaction failed: an IPv6 loopback (::1) survived into the output");
+  if (/Mozilla\/5\.0/.test(json)) throw new Error("Redaction failed: a browser user-agent survived into the output");
   assertClean(json, "scorecard-data.json");
 
   fs.writeFileSync(OUT, json, "utf8");
   writeScorecardMd(challenges);
+  writeLoggingGapsMd(challenges);
   console.log(
     `✓ wrote ${path.relative(ROOT, OUT)} — ${challenges.length} challenges, ${coverage.executedMatrix} with a cell matrix ` +
       `(${coverage.controlRefused} control-refused, ${coverage.noEquivalentSurface} no-equivalent-surface, ${coverage.featureRemoved} feature-removed), ` +
       `${coverage.totalCells} cells, no OSS{ in output`,
+  );
+  console.log(
+    `✓ SIEM: ${coverage.siemShown} row(s) show a recorded event, ${coverage.siemScreenshot} with a screenshot; ` +
+      `${coverage.loggingGaps} logging gaps (${coverage.loggingGapsWorthLogging} worth logging) → ${path.relative(ROOT, GAPS_MD)}`,
   );
   console.log(
     `✓ wrote the plain-language context for all ${challenges.length} rows into ${path.relative(ROOT, SCORECARD_MD)} (generated block)`,
