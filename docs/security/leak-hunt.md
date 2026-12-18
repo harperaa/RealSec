@@ -37,6 +37,19 @@ Observation (not a leak, OS dev-server behaviour): the **dev** server's 404
 page carries framework module paths in its RSC payload. Production does not;
 nothing to fix in RealSec.
 
+## detect-secrets baseline (`.secrets.baseline`)
+
+The CI `secrets` job runs `detect-secrets-hook` over every tracked file. Four
+RealSec additions trip its heuristics but are **not secrets**, so they are
+recorded in the baseline (none is a live credential):
+
+| Location | Flagged as | Why it is not a secret |
+|---|---|---|
+| `app/login/authShared.ts` | Secret Keyword | `iloveduck` — the **public demo password** for the `alice@example.com` demo account, shown in the login demo box (dev only, `NEXT_PUBLIC_SHOW_DEMO_CREDENTIALS`). Intentionally public. |
+| `scripts/attacks/28-insecure-password-reset.test.mjs` | Secret Keyword | `pwned123` — an obviously-fake password in an attack-test request body. |
+| `convex/giftCards.ts` | Base64 High Entropy String | `CODE_ALPHABET` — a 32-char base32 alphabet (no secret; a character set for generating codes). |
+| `.github/workflows/ci.yml` | Secret Keyword | the `DOPPLER_TOKEN == ''` workflow condition — a variable name in a guard, no value. |
+
 ## Fixed as part of this pass
 
 - `.gitignore` now also ignores `*.key` and `secrets.json` (the
