@@ -23,7 +23,9 @@
     "deploy:vercel-env": "node scripts/deploy.mjs vercel-env-doppler",
     "typecheck": "tsc --noEmit",
     "test": "node --test scripts/*.test.mjs",
-    "build:runtime": "tsc -p packages/secure-vibe-runtime/tsconfig.json"
+    "build:runtime": "tsc -p packages/secure-vibe-runtime/tsconfig.json",
+    "seed:demo": "doppler run -- node scripts/realsec/seed-demo-users.mjs",
+    "parity": "doppler run -- node scripts/parity/run.mjs"
   },
   "dependencies": {
     "@clerk/backend": "^3.30.0",
@@ -64,6 +66,7 @@
     "next": "^16.4.6",
     "next-mdx-remote": "^6.0.0",
     "next-themes": "^0.4.6",
+    "pdf-lib": "^1.17.1",
     "rate-limiter-flexible": "^11.0.0",
     "react": "^19.2.8",
     "react-day-picker": "^10.0.2",
