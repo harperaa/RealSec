@@ -39,6 +39,10 @@ export default function RedeemClient() {
 
     try {
       const response = await redeem({ code: code.trim() });
+      if (!response.success) {
+        setError(response.error);
+        return;
+      }
       setResult(response);
       setCode("");
     } catch (err) {

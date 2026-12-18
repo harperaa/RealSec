@@ -107,13 +107,18 @@ export const redeem = mutation({
       .query("giftCards")
       .withIndex("byCodeHash", (q) => q.eq("codeHash", hash))
       .unique();
-    if (!found || found.status !== "PENDING") fail("Invalid or already redeemed gift card code");
-    if (found.buyerId === user._id) fail("You cannot redeem a gift card you sent yourself");
+    // Wrong guesses are returned, not thrown: a throw rolls back the whole
+    // mutation, including the rate-limit increment above, and guesses would
+    // never be counted.
+    if (!found || found.status !== "PENDING")
+      return { success: false as const, error: "Invalid or already redeemed gift card code" };
+    if (found.buyerId === user._id)
+      return { success: false as const, error: "You cannot redeem a gift card you sent yourself" };
     const now = Date.now();
     await ctx.db.patch(found._id, { status: "REDEEMED", redeemedAt: now, redeemedById: user._id });
     const balance = roundMoney((user.creditBalance ?? 0) + found.amount);
     await ctx.db.patch(user._id, { creditBalance: balance });
-    return { success: true, amount: found.amount, balance };
+    return { success: true as const, amount: found.amount, balance };
   },
 });
 
