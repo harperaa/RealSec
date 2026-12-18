@@ -458,3 +458,71 @@ test("the page renders the Control source panel as an escaped code block, no raw
   assert.ok(/<pre/.test(pageSrc) && /<code>/.test(pageSrc), "page renders the snippet in a pre/code block");
   assert.ok(!pageSrc.includes("dangerouslySetInnerHTML"), "no raw HTML sink");
 });
+
+// --- Test scripts -------------------------------------------------------------
+
+test("every row carries its real test script(s), read from existing files, with the required shape", () => {
+  for (const c of data.challenges) {
+    const blocks = c.testScripts;
+    assert.ok(Array.isArray(blocks) && blocks.length >= 1, `#${c.n} missing testScripts`);
+    // The first block is the per-row attack test, and it must be exactly c.test.
+    assert.equal(blocks[0].kind, "test", `#${c.n} first test-script block must be the attack test`);
+    assert.equal(blocks[0].file, c.test, `#${c.n} test block file must equal c.test`);
+    for (const b of blocks) {
+      assert.ok(["test", "evidence"].includes(b.kind), `#${c.n} bad test-script kind ${b.kind}`);
+      assert.ok(typeof b.file === "string" && b.file.length > 0, `#${c.n} test-script block missing file`);
+      // Fail if a referenced script is missing on disk (the drift/missing guard).
+      assert.ok(fs.existsSync(path.join(ROOT, b.file)), `#${c.n} referenced test script ${b.file} does not exist`);
+      assert.ok(typeof b.code === "string" && b.code.trim().length > 0, `#${c.n} test-script block has empty code`);
+      assert.ok(Number.isInteger(b.lineStart) && Number.isInteger(b.lineEnd) && b.lineStart <= b.lineEnd, `#${c.n} bad test-script line range`);
+      assert.equal(typeof b.redacted, "boolean", `#${c.n} test-script block needs a redacted flag`);
+    }
+  }
+});
+
+test("executed rows show the capture-script evidence section; writeup/inspection rows show only the attack test", () => {
+  for (const c of data.challenges) {
+    const hasEvidence = c.testScripts.some((b) => b.kind === "evidence");
+    if (c.cells && c.cells.length) {
+      assert.ok(hasEvidence, `#${c.n} executed row should also show the two-site evidence section`);
+      const ev = c.testScripts.find((b) => b.kind === "evidence");
+      assert.ok(/capture-scorecard-exploits\.mjs$/.test(ev.file), `#${c.n} evidence block must be the shared capture script`);
+    } else {
+      assert.ok(!hasEvidence, `#${c.n} non-executed row must not claim a capture-script section`);
+    }
+  }
+});
+
+test("no OSS{ / key / token / IP / secret / local path / non-demo email / known credential in any test script", () => {
+  const creds = [/iloveduck/, /qwerty/, /password"?\s*[:=]\s*["'](?!\[redacted\])[^"']{3,}/i];
+  // The generic "inline secret value" pattern matches the redaction placeholder
+  // `password: "[redacted]"` itself, so exclude it here — real secret VALUES are
+  // masked by the redactor, and the `creds` list below catches any that survive.
+  const scriptBad = SNIPPET_BAD.filter(([, name]) => name !== "inline secret value");
+  for (const c of data.challenges) {
+    for (const b of c.testScripts) {
+      for (const [re, name] of scriptBad) assert.ok(!re.test(b.code), `#${c.n} (${b.kind}): ${name} leaked into a test script`);
+      for (const re of creds) assert.ok(!re.test(b.code), `#${c.n} (${b.kind}): a credential literal survived redaction: ${re}`);
+      const emails = b.code.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) || [];
+      for (const e of emails) assert.ok(DEMO_EMAILS.has(e.toLowerCase()), `#${c.n} (${b.kind}): non-demo email survived in a test script: ${e}`);
+    }
+  }
+});
+
+test("test-script coverage counts are present and consistent", () => {
+  const cov = data.coverage;
+  assert.equal(cov.testScriptShown, data.challenges.filter((c) => c.testScripts && c.testScripts.length).length, "testScriptShown drift");
+  assert.equal(cov.testScriptShown, 38, "every row should show a test script");
+  assert.equal(cov.testScriptEvidence, data.challenges.filter((c) => c.testScripts.some((b) => b.kind === "evidence")).length, "testScriptEvidence drift");
+  assert.equal(typeof cov.testScriptRedacted, "number", "testScriptRedacted missing");
+});
+
+test("the page renders the Test script section as collapsed native <details>, no raw HTML", () => {
+  assert.ok(pageSrc.includes("Test script"), "page renders the Test script heading");
+  assert.ok(/function TestScripts/.test(pageSrc), "page has a TestScripts component");
+  assert.ok(/blocks\.map/.test(pageSrc), "page renders each test-script block");
+  assert.ok(/\{b\.code\}/.test(pageSrc), "page renders block code as a text child");
+  assert.ok(/<details/.test(pageSrc) && /<summary/.test(pageSrc), "uses native details/summary (no client JS)");
+  assert.ok(/max-h-/.test(pageSrc) && /overflow-auto/.test(pageSrc), "long scripts scroll inside the block");
+  assert.ok(!pageSrc.includes("dangerouslySetInnerHTML"), "no raw HTML sink");
+});

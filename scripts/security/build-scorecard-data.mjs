@@ -486,6 +486,66 @@ function buildSnippet(n) {
   return extractRegion(spec.file, spec.slug);
 }
 
+// --- Test scripts -------------------------------------------------------------
+// Each row shows its ACTUAL test script(s), read from the real files at build
+// time (never pasted): the per-row attack test that verifies the control, and —
+// for rows with a two-site evidence matrix — the row's section of the shared
+// capture script that produced that row's curl commands + output. Text is run
+// through the SAME shared evidence redactor and then assertClean, so no OSS{
+// flag, credential, token, key, IP, local path or non-demo email is published.
+const CAPTURE_SCRIPT = "scripts/parity/capture-scorecard-exploits.mjs";
+
+// Redact a committed script for publication and fail closed. Returns the
+// published text plus whether redaction changed anything (so the page can note it).
+function redactScriptText(raw, where) {
+  const out = redactEvidence(raw);
+  assertClean(out, where);
+  if (/OSS\{/.test(out)) throw new Error(`test script ${where}: an OSS{ flag survived redaction`);
+  return { code: out.replace(/\s+$/, ""), redacted: out !== raw };
+}
+
+// Extract a single row's `ROWS[n] = async (H) => { ... };` block from the shared
+// capture script (top-level assignment; closes on a line that starts with `};`).
+function extractCaptureRow(n) {
+  const abs = path.join(ROOT, CAPTURE_SCRIPT);
+  if (!fs.existsSync(abs)) throw new Error(`test script: capture file ${CAPTURE_SCRIPT} is missing`);
+  const lines = fs.readFileSync(abs, "utf8").split("\n");
+  const startRe = new RegExp(`^ROWS\\[${n}\\]\\s*=\\s*async`);
+  const s = lines.findIndex((l) => startRe.test(l));
+  if (s === -1) return null;
+  const e = lines.findIndex((l, i) => i > s && /^\};/.test(l));
+  if (e === -1) throw new Error(`test script: ROWS[${n}] block in ${CAPTURE_SCRIPT} has no closing };`);
+  const raw = lines.slice(s, e + 1).join("\n");
+  const { code, redacted } = redactScriptText(raw, `${CAPTURE_SCRIPT}#ROWS[${n}]`);
+  if (!code.trim()) throw new Error(`test script: ROWS[${n}] block in ${CAPTURE_SCRIPT} is empty`);
+  return { kind: "evidence", file: CAPTURE_SCRIPT, code, lang: "js", lineStart: s + 1, lineEnd: e + 1, redacted };
+}
+
+// Build the test-script blocks for a row: the attack test (always) + the capture
+// section (executed rows only). The build FAILS if a referenced script is gone.
+function buildTestScripts(c, n) {
+  const blocks = [];
+  const rel = c.test;
+  if (!rel) throw new Error(`#${n}: challenge has no \`test\` field — cannot show its test script`);
+  const abs = path.join(ROOT, rel);
+  if (!fs.existsSync(abs)) throw new Error(`#${n}: test script ${rel} does not exist`);
+  const raw = fs.readFileSync(abs, "utf8");
+  const { code, redacted } = redactScriptText(raw, rel);
+  if (!code.trim()) throw new Error(`#${n}: test script ${rel} is empty`);
+  blocks.push({
+    kind: "test",
+    file: rel,
+    code,
+    lang: langFor(rel),
+    lineStart: 1,
+    lineEnd: raw.replace(/\n$/, "").split("\n").length,
+    redacted,
+  });
+  const evidence = extractCaptureRow(n);
+  if (evidence) blocks.push(evidence);
+  return blocks;
+}
+
 // Pull the committed context for a challenge and validate it fail-closed.
 // This is reviewed, hand-authored prose (not captured evidence), so it is stored
 // verbatim — but assertClean + the OSS{ check still REJECT any flag, token, JWT
@@ -640,6 +700,7 @@ function main() {
         writeup: m.writeup,
         cells,
         controlSnippet: buildSnippet(n),
+        testScripts: buildTestScripts(m, n),
         siem: buildSiem(n, row),
       };
     }
@@ -663,6 +724,7 @@ function main() {
       writeup: m.writeup,
       cells: [],
       controlSnippet: buildSnippet(n),
+      testScripts: buildTestScripts(m, n),
       siem: buildSiem(n, null),
     };
   });
@@ -687,6 +749,9 @@ function main() {
       ...new Set(challenges.filter((c) => c.controlSnippet && c.controlSnippet.file).map((c) => c.controlSnippet.file)),
     ].sort(),
     annotatedFiles: ANNOTATED_FILES,
+    testScriptShown: challenges.filter((c) => c.testScripts && c.testScripts.length > 0).length,
+    testScriptEvidence: challenges.filter((c) => c.testScripts && c.testScripts.some((b) => b.kind === "evidence")).length,
+    testScriptRedacted: challenges.filter((c) => c.testScripts && c.testScripts.some((b) => b.redacted)).length,
   };
 
   const data = {
@@ -722,6 +787,10 @@ function main() {
   console.log(
     `✓ control snippets: ${coverage.snippetShown}/${challenges.length} rows show source; ` +
       `${coverage.annotatedFiles.length} file(s) annotated (${coverage.annotatedFiles.join(", ")})`,
+  );
+  console.log(
+    `✓ test scripts: ${coverage.testScriptShown}/${challenges.length} rows show a test script ` +
+      `(${coverage.testScriptEvidence} also show the capture-script evidence section; ${coverage.testScriptRedacted} carry redactions), all read from real files + assertClean`,
   );
 }
 

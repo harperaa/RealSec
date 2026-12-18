@@ -127,6 +127,15 @@ type Snippet = {
   lang: string;
   note: string | null;
 };
+type TestScriptBlock = {
+  kind: "test" | "evidence";
+  file: string;
+  code: string;
+  lang: string;
+  lineStart: number;
+  lineEnd: number;
+  redacted: boolean;
+};
 
 function Field({ label, value, valueClass }: { label: string; value: string; valueClass?: string }) {
   return (
@@ -166,6 +175,55 @@ function ControlSnippet({ snippet }: { snippet: Snippet }) {
         <p className="text-[11px] leading-snug break-words text-slate-400">{snippet.note}</p>
       )}
     </div>
+  );
+}
+
+const TEST_BLOCK_LABEL: Record<TestScriptBlock["kind"], string> = {
+  test: "attack test",
+  evidence: "two-site evidence capture",
+};
+
+/**
+ * "Test script" — the ACTUAL test file(s) for this row, read from the real
+ * sources at BUILD TIME (never pasted): the per-row attack test that verifies
+ * the control, and — for rows with a two-site matrix — the row's section of the
+ * shared capture script that produced that row's curl commands + output. Each
+ * script is a native <details> (no client JS, keyboard-accessible) and scrolls
+ * inside its block. Text is run through the shared evidence redactor and then
+ * assertClean at build time, so no flag, credential, token, key, IP, local
+ * path or non-demo email is published; redacted scripts say so. Escaped text in
+ * a <pre><code> block — no raw-HTML sink, CSP unchanged.
+ */
+function TestScripts({ blocks }: { blocks: TestScriptBlock[] }) {
+  if (!blocks || blocks.length === 0) return null;
+  return (
+    <details className="rounded border border-sky-500/20 bg-sky-500/[0.04]">
+      <summary className="cursor-pointer list-none px-3 py-2 text-[11px] font-semibold text-sky-300 hover:bg-sky-500/[0.06]">
+        Test script{blocks.length > 1 ? ` (${blocks.length})` : ""}
+        <span className="ml-2 font-normal text-slate-500">— the real test file{blocks.length > 1 ? "s" : ""} for this row</span>
+      </summary>
+      <div className="space-y-2 px-3 pb-3">
+        {blocks.map((b, i) => (
+          <details key={i} className="rounded border border-slate-700/60 bg-[#0b1020]/60">
+            <summary className="cursor-pointer list-none px-2 py-1.5 text-[11px] text-slate-300 hover:bg-slate-800/40">
+              <span className="font-medium text-sky-200">{TEST_BLOCK_LABEL[b.kind]}</span>{" "}
+              <code className="break-all text-[10px] text-slate-400">
+                {b.file}
+                {b.kind === "evidence" ? `:${b.lineStart}–${b.lineEnd}` : ""}
+              </code>
+            </summary>
+            {b.redacted ? (
+              <p className="px-2 pt-1 text-[10px] leading-snug text-amber-300/80">
+                Some values are redacted for publication ([redacted] / [email redacted] / [path redacted]); the test runs against the real values.
+              </p>
+            ) : null}
+            <pre className="m-2 max-h-96 overflow-auto rounded border border-slate-700/60 bg-[#0b1020] p-2 text-[11px] leading-relaxed text-slate-200">
+              <code>{b.code}</code>
+            </pre>
+          </details>
+        ))}
+      </div>
+    </details>
   );
 }
 
@@ -251,6 +309,7 @@ function Row({ c }: { c: Challenge }) {
   const matrix = hasCells(c);
   const siem = (c as { siem?: Siem }).siem;
   const snippet = (c as { controlSnippet?: Snippet }).controlSnippet;
+  const testScripts = (c as { testScripts?: TestScriptBlock[] }).testScripts;
   return (
     <details className="group border-b border-slate-800/70">
       <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-2 px-2 py-3 hover:bg-slate-800/30">
@@ -326,6 +385,8 @@ function Row({ c }: { c: Challenge }) {
         {snippet ? <ControlSnippet snippet={snippet} /> : null}
 
         {siem ? <SiemSection siem={siem} n={c.n} /> : null}
+
+        {testScripts ? <TestScripts blocks={testScripts} /> : null}
       </div>
     </details>
   );
@@ -357,9 +418,10 @@ export default function SecurityScorecardPage() {
             signed in as the seeded dev demo accounts and hit the real Convex HTTP API or routes. Expand any row for the
             exact curl command, response and screenshot of every cell, the{" "}
             <span className="text-emerald-300">Control source</span> — the real RealSec code that enforces the control,
-            extracted from source at build time — and a{" "}
+            extracted from source at build time — a{" "}
             <span className="text-indigo-300">Verified by — RealSec SIEM</span> panel showing the security event RealSec
-            recorded for that attack (or, honestly, that none was recorded and why).
+            recorded for that attack (or, honestly, that none was recorded and why), and a collapsed{" "}
+            <span className="text-sky-300">Test script</span> section with the real test file(s) for that row.
           </p>
           <p className="mt-3 max-w-3xl text-xs leading-relaxed text-slate-500">{note}</p>
 
