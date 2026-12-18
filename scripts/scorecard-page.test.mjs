@@ -526,3 +526,70 @@ test("the page renders the Test script section as collapsed native <details>, no
   assert.ok(/max-h-/.test(pageSrc) && /overflow-auto/.test(pageSrc), "long scripts scroll inside the block");
   assert.ok(!pageSrc.includes("dangerouslySetInnerHTML"), "no raw HTML sink");
 });
+
+// ---------------------------------------------------------------------------
+// "Not present" justifications — every row RealSec does not counter with a
+// control (rsClass architectural/absent) must JUSTIFY the label with the three
+// required parts, not merely assert it.
+// ---------------------------------------------------------------------------
+
+// The 8 executed "feature not present" rows: rows with a 4-cell matrix whose
+// RealSec side is architectural (no equivalent surface) or absent (removed by
+// design). Inspection rows (36/37/38) are also rsClass "architectural" but have
+// no matrix and are not "feature not present" attack rows, so they carry none.
+const NOT_PRESENT_ROWS = data.challenges.filter((c) => c.notPresent);
+const EXPECTED_NOT_PRESENT = [1, 4, 5, 10, 27, 28, 30, 33];
+
+test("every 'not present' row (and only those) carries a justification with all three parts", () => {
+  for (const c of data.challenges) {
+    const shouldJustify = (c.cells || []).length > 0 && (c.rsClass === "architectural" || c.rsClass === "absent");
+    if (shouldJustify) {
+      assert.ok(c.notPresent, `#${c.n} (${c.rsClass}) must carry a notPresent justification`);
+      for (const k of ["oopssec", "realsec", "check"]) {
+        assert.equal(typeof c.notPresent[k], "string", `#${c.n} notPresent.${k} must be a string`);
+        assert.ok(c.notPresent[k].trim().length >= 30, `#${c.n} notPresent.${k} too short to be a real justification`);
+      }
+    } else {
+      assert.ok(!c.notPresent, `#${c.n} (${c.rsClass}) must NOT carry a 'not present' justification`);
+    }
+  }
+  // The audit fixed the set at 8: 6 no-equivalent-surface + 2 removed-by-design.
+  assert.deepEqual(NOT_PRESENT_ROWS.map((c) => c.n).sort((a, b) => a - b), EXPECTED_NOT_PRESENT, "'not present' row set drift");
+  assert.equal(data.coverage.notPresentJustified, NOT_PRESENT_ROWS.length, "notPresentJustified coverage drift");
+});
+
+test("each 'not present' check names a concrete, run negative result (a 404, a grep, or a schema inspection)", () => {
+  for (const c of NOT_PRESENT_ROWS) {
+    const check = c.notPresent.check;
+    assert.ok(
+      /404|401|grep|bundle|schema|inspection|no .*(route|column|verifier|api)/i.test(check),
+      `#${c.n} check must describe an actual negative check, got: ${check.slice(0, 80)}`,
+    );
+  }
+});
+
+test("no OSS{ / key / token / IP / secret / local path / non-demo email in any 'not present' justification", () => {
+  for (const c of NOT_PRESENT_ROWS) {
+    const blob = [c.notPresent.oopssec, c.notPresent.realsec, c.notPresent.check].join("\n");
+    for (const [re, name] of SNIPPET_BAD) assert.ok(!re.test(blob), `#${c.n}: ${name} leaked into a notPresent justification`);
+    assert.ok(!/OSS\{/.test(blob), `#${c.n}: OSS{ flag in a notPresent justification`);
+    const emails = blob.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) || [];
+    for (const e of emails) assert.ok(DEMO_EMAILS.has(e.toLowerCase()), `#${c.n}: non-demo email in a notPresent justification: ${e}`);
+  }
+});
+
+test("the page renders the 'Why this isn't present' panel with all three parts, as escaped text", () => {
+  assert.ok(/function NotPresentPanel/.test(pageSrc), "page has a NotPresentPanel component");
+  assert.ok(/isn&apos;t present in RealSec/.test(pageSrc), "page renders the panel heading");
+  assert.ok(/\{np\.oopssec\}/.test(pageSrc), "page renders the OopsSec part as a text child");
+  assert.ok(/\{np\.realsec\}/.test(pageSrc), "page renders the RealSec-component part as a text child");
+  assert.ok(/\{np\.check\}/.test(pageSrc), "page renders the concrete-check part as a text child");
+  assert.ok(/notPresent \? <NotPresentPanel/.test(pageSrc), "Row renders the panel only when a justification exists");
+});
+
+test("a representative architectural row (#1) names its RealSec component and a concrete check", () => {
+  const c = data.challenges.find((x) => x.n === 1);
+  assert.ok(c && c.notPresent, "#1 should carry a justification");
+  assert.ok(/NEXT_PUBLIC_|ensureSecretsLoaded|publishable/.test(c.notPresent.realsec), "#1 must name the RealSec component");
+  assert.ok(/bundle|grep|0 /.test(c.notPresent.check), "#1 must cite the bundle-grep check it actually ran");
+});

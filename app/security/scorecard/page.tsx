@@ -136,6 +136,11 @@ type TestScriptBlock = {
   lineEnd: number;
   redacted: boolean;
 };
+type NotPresent = {
+  oopssec: string;
+  realsec: string;
+  check: string;
+};
 
 function Field({ label, value, valueClass }: { label: string; value: string; valueClass?: string }) {
   return (
@@ -174,6 +179,40 @@ function ControlSnippet({ snippet }: { snippet: Snippet }) {
       ) : (
         <p className="text-[11px] leading-snug break-words text-slate-400">{snippet.note}</p>
       )}
+    </div>
+  );
+}
+
+/**
+ * "Why this isn't present in RealSec" — for rows RealSec does NOT counter with a
+ * control but where the vulnerable feature genuinely has no equivalent surface
+ * (or was removed by design), this justifies the "not present" label instead of
+ * merely asserting it: (i) what the vulnerable thing WAS in OopsSec, (ii) the
+ * named RealSec architecture/component that makes the attack class impossible or
+ * moot, and (iii) a concrete negative check that was actually run (a 404, a
+ * bundle grep, a schema inspection). Each row here was first audited for a
+ * reachable equivalent serving the same data/action; one that had such a surface
+ * would have moved to the attacked group with its own matrix. Static redacted
+ * text, escaped — no raw-HTML sink, CSP unchanged.
+ */
+function NotPresentPanel({ np }: { np: NotPresent }) {
+  return (
+    <div className="rounded border border-sky-500/20 bg-sky-500/[0.05] p-3">
+      <div className="mb-1.5 text-[11px] font-semibold text-sky-300">Why this isn&apos;t present in RealSec</div>
+      <dl className="space-y-1.5 text-[11px] leading-snug break-words text-slate-300">
+        <div>
+          <dt className="text-slate-500">In OopsSec (the vulnerable thing)</dt>
+          <dd>{np.oopssec}</dd>
+        </div>
+        <div>
+          <dt className="text-slate-500">In RealSec (why the attack class is moot)</dt>
+          <dd>{np.realsec}</dd>
+        </div>
+        <div>
+          <dt className="text-slate-500">Concrete check run</dt>
+          <dd className="text-slate-400">{np.check}</dd>
+        </div>
+      </dl>
     </div>
   );
 }
@@ -310,6 +349,7 @@ function Row({ c }: { c: Challenge }) {
   const siem = (c as { siem?: Siem }).siem;
   const snippet = (c as { controlSnippet?: Snippet }).controlSnippet;
   const testScripts = (c as { testScripts?: TestScriptBlock[] }).testScripts;
+  const notPresent = (c as { notPresent?: NotPresent | null }).notPresent;
   return (
     <details className="group border-b border-slate-800/70">
       <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-2 px-2 py-3 hover:bg-slate-800/30">
@@ -347,6 +387,8 @@ function Row({ c }: { c: Challenge }) {
           <span className="text-slate-500">Category: </span>
           <span className="text-slate-400">{c.category}</span>
         </div>
+
+        {notPresent ? <NotPresentPanel np={notPresent} /> : null}
 
         {matrix ? (
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">

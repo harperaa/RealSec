@@ -486,6 +486,68 @@ function buildSnippet(n) {
   return extractRegion(spec.file, spec.slug);
 }
 
+// --- "Not present" justifications ---------------------------------------------
+// Every row RealSec labels "feature not present" must be JUSTIFIED, not just
+// labelled: (i) what the vulnerable thing was in OopsSec, (ii) the RealSec
+// architecture/component that makes the attack class impossible or moot, and
+// (iii) a CONCRETE negative check that was actually run (HTTP 404s, a bundle
+// grep, a schema inspection). Stored verbatim (reviewed prose) but still
+// assertClean'd. A row here with NO reachable equivalent stays "not present";
+// one that turned out to have a reachable surface serving the same data/action
+// was moved to the attacked group instead (none did, this pass).
+const NOT_PRESENT = {
+  1: {
+    oopssec: "OopsSec shipped a real secret to the browser by prefixing it NEXT_PUBLIC_, so the value appeared verbatim in the client JavaScript bundle.",
+    realsec: "RealSec loads every secret server-side via ensureSecretsLoaded() (secure-vibe-runtime/secrets.ts); none is NEXT_PUBLIC_, so Next.js never inlines it into the client bundle. Only the Clerk publishable key is public by design.",
+    check: "Grep of the built client bundle (.next/static): 0 Clerk secret keys, 0 Doppler tokens, 0 secret values — only the public Clerk publishable key is present (positive control: public config still ships). The sole mentions of a secret's NAME are a dead process.env reference (undefined on the client) and a setup help string.",
+  },
+  4: {
+    oopssec: "OopsSec served its .git/ directory, letting anyone download the full repository history (and any secret ever committed to it).",
+    realsec: "RealSec serves only public/ static assets through Next.js; no route or rewrite maps to .git, and the deployment does not expose the repository.",
+    check: "Verified against the running app: GET /.git/config → 404, /.git/HEAD → 404, /.git/logs/HEAD → 404. No route serves repository internals.",
+  },
+  5: {
+    oopssec: "OopsSec exposed an MCP configuration file (/.mcp.json) and an /api/mcp surface that leaked credentials and internal tooling.",
+    realsec: "RealSec ships no MCP server and no committed MCP config file; there is no /api/mcp route and nothing named .mcp.json under public/.",
+    check: "Verified against the running app: GET /.mcp.json → 404, /api/mcp → 404, /mcp.json → 404. No MCP surface exists.",
+  },
+  10: {
+    oopssec: "OopsSec's /api/files?file= read arbitrary files off disk, so ?file=../../flag.txt returned server files (path traversal).",
+    realsec: "RealSec has no filesystem-reading route. The only document endpoint, /api/admin/documents/invoice, renders an invoice PDF in memory from Convex, keyed by an order id validated against ^ORD-\\d+$ and gated to the admin (convex/users.checkIsAdmin).",
+    check: "Verified against the running app: GET /api/files?file=..%2Fflag.txt → 404 (route absent). Probing the nearest document surface — /api/admin/documents/invoice?order=..%2F..%2Fetc%2Fpasswd → 404 (the order-id allow-list rejects it) and ?order=ORD-001 unauthenticated → 401 — it reads no file either way.",
+  },
+  27: {
+    oopssec: "OopsSec issued a reusable 'support access' login token that could be set/fixed and replayed to hijack another user's session (session fixation).",
+    realsec: "The support-access token feature was not ported. Sessions are Clerk-managed (rotated, httpOnly); there is no shareable login token to fixate. The Support Access tab remains only as a labelled placeholder explaining the removal (docs/parity/DEVIATIONS.md).",
+    check: "Verified against the running app: POST /api/user/support-access → 404 (route absent). Grep of convex/ and app/api/: no support-access / support-token / login-token code anywhere.",
+  },
+  28: {
+    oopssec: "OopsSec generated a predictable password-reset token (time/sequence based) that an attacker could guess to take over an account.",
+    realsec: "RealSec has no app-side reset endpoint or token. Password reset runs entirely through Clerk's reset_password_email_code flow (app/login/forgot-password), which mints and verifies a single-use random code server-side; the app neither builds nor stores a reset token.",
+    check: "Verified against the running app: POST /api/auth/reset-password → 404 and /api/password-reset → 404 (no app reset route). The Convex schema has no reset-token column.",
+  },
+  30: {
+    oopssec: "OopsSec stored admin/user passwords as unsalted MD5 hashes, which crack in seconds from a breach dump.",
+    realsec: "RealSec stores no password and no password hash. Authentication is delegated to Clerk; the Convex users table holds only Clerk identifiers and server-owned profile fields (convex/schema.ts).",
+    check: "Inspection of convex/schema.ts: no password / passwordHash / md5 column anywhere. The only stored digest is a gift-card SHA-256 codeHash (a one-way code lookup, not a credential).",
+  },
+  33: {
+    oopssec: "OopsSec's partner API verified JWTs while trusting the token's own alg header, so an attacker could swap RS256→HS256 and sign an admin token with the public key.",
+    realsec: "The exploitable partner API and its JWT verifier were not ported; the partners page is marketing copy only. The sole token verification is Clerk's RS256 session validation in convex/auth.config.ts, which pins the issuer's asymmetric keys and never accepts a client-chosen algorithm.",
+    check: "Verified against the running app: GET /api/partner/orders → 404, /api/partner/token → 404, /.well-known/jwks.json → 404 (no partner API, no app JWKS). No app-side JWT verifier exists in convex/ or app/api/.",
+  },
+};
+function buildNotPresent(n) {
+  const j = NOT_PRESENT[n];
+  if (!j) return null;
+  for (const [k, v] of Object.entries(j)) {
+    if (typeof v !== "string" || v.trim().length < 30) throw new Error(`#${n} not-present justification: ${k} too short / missing`);
+    assertClean(v, `#${n} not-present.${k}`);
+    if (/OSS\{/.test(v)) throw new Error(`#${n} not-present.${k}: OSS{ flag present`);
+  }
+  return { oopssec: j.oopssec, realsec: j.realsec, check: j.check };
+}
+
 // --- Test scripts -------------------------------------------------------------
 // Each row shows its ACTUAL test script(s), read from the real files at build
 // time (never pasted): the per-row attack test that verifies the control, and —
@@ -701,6 +763,7 @@ function main() {
         cells,
         controlSnippet: buildSnippet(n),
         testScripts: buildTestScripts(m, n),
+        notPresent: buildNotPresent(n),
         siem: buildSiem(n, row),
       };
     }
@@ -725,6 +788,7 @@ function main() {
       cells: [],
       controlSnippet: buildSnippet(n),
       testScripts: buildTestScripts(m, n),
+      notPresent: buildNotPresent(n),
       siem: buildSiem(n, null),
     };
   });
@@ -752,6 +816,7 @@ function main() {
     testScriptShown: challenges.filter((c) => c.testScripts && c.testScripts.length > 0).length,
     testScriptEvidence: challenges.filter((c) => c.testScripts && c.testScripts.some((b) => b.kind === "evidence")).length,
     testScriptRedacted: challenges.filter((c) => c.testScripts && c.testScripts.some((b) => b.redacted)).length,
+    notPresentJustified: challenges.filter((c) => c.notPresent).length,
   };
 
   const data = {
@@ -791,6 +856,9 @@ function main() {
   console.log(
     `✓ test scripts: ${coverage.testScriptShown}/${challenges.length} rows show a test script ` +
       `(${coverage.testScriptEvidence} also show the capture-script evidence section; ${coverage.testScriptRedacted} carry redactions), all read from real files + assertClean`,
+  );
+  console.log(
+    `✓ "not present" justifications: ${coverage.notPresentJustified} rows carry OopsSec-vuln / RealSec-component / concrete-check (expected ${Object.keys(NOT_PRESENT).length})`,
   );
 }
 
