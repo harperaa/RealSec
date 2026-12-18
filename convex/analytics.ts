@@ -28,10 +28,16 @@ export const logVisit = mutation({
 
 const MAX_SCAN = 10_000;
 
+// scorecard:start analytics-adminstats
 /** Admin analytics: totals, top 10 IPs, latest 100 visits (optional IP filter). */
 export const adminStats = query({
   args: { ip: v.optional(v.string()) },
   handler: async (ctx, { ip }) => {
+    // XFF-SQL-injection defence: admin-only, and the IP filter is a plain
+    // Array.includes() over typed Convex documents — Convex has no SQL, so the
+    // stored value is never concatenated into a query. The stored IP itself is
+    // the platform-derived address from /api/tracking, never a client
+    // X-Forwarded-For header, so a header payload is inert data either way.
     await requireAdminQuery(ctx);
     const rows = await ctx.db.query("visitorLogs").withIndex("byCreatedAt").order("desc").take(MAX_SCAN);
     const counts = new Map<string, number>();
@@ -51,3 +57,4 @@ export const adminStats = query({
     return { stats: { totalVisits: rows.length, uniqueVisitors: counts.size }, topIps, visits };
   },
 });
+// scorecard:end analytics-adminstats

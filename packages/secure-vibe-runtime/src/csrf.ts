@@ -74,6 +74,7 @@ export async function generateCsrfToken(sessionId: string): Promise<string> {
   }
 }
 
+// scorecard:start csrf-validate
 /**
  * Validates a CSRF token: the header and cookie values must match, and the
  * token's HMAC must verify for this session. A token issued to another session,
@@ -99,6 +100,7 @@ export function validateCsrfToken(sentToken: string, storedToken: string, sessio
     return false;
   }
 }
+// scorecard:end csrf-validate
 
 /**
  * Generates a UUID for session identification

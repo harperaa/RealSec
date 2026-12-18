@@ -7,6 +7,7 @@ import { renderInvoicePdf } from "@/lib/invoicePdf";
 
 const NOT_FOUND = { error: "File not found" };
 
+// scorecard:start documents-invoice
 /**
  * GET /api/admin/documents/invoice?order=ORD-001 — invoice PDF for the admin
  * document repository.
@@ -40,6 +41,7 @@ async function handler(request: NextRequest) {
     }
     const data = await convex.query(api.orders.invoiceData, { id: order });
     if (!data) return NextResponse.json(NOT_FOUND, { status: 404 });
+    // scorecard:end documents-invoice
     const pdf = await renderInvoicePdf(data);
     return new NextResponse(Buffer.from(pdf), {
       headers: {

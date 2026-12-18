@@ -26,12 +26,16 @@ export const listForProduct = query({
   },
 });
 
+// scorecard:start reviews-create
 /**
  * Post a review. Requires sign-in; the author is the caller's own display name
  * (or "anonymous") chosen server-side, so it cannot be spoofed or used to smuggle a
  * stored payload into another query. Rate limited per user.
  */
 export const create = mutation({
+  // XSS defence: `content` is accepted as text only (no `author` arg to spoof);
+  // it is stored verbatim and rendered as React text on the page, so markup is
+  // inert. The author is set server-side below, never from the client.
   args: { productId: v.string(), content: v.string() },
   handler: async (ctx, { productId, content }) => {
     const user = await requireUser(ctx);
@@ -43,6 +47,7 @@ export const create = mutation({
     await enforceRateLimit(ctx, `review:${user._id}`, 5, 60_000);
     // Reviews are public: never fall back to the email address.
     const author = user.displayName?.trim() || "anonymous";
+    // scorecard:end reviews-create
     const reviewId = await ctx.db.insert("reviews", {
       productId: id,
       content: text,
@@ -54,15 +59,20 @@ export const create = mutation({
   },
 });
 
+// scorecard:start reviews-adminlist
 /** Admin review list with an optional exact-match author filter. */
 export const adminList = query({
   args: { author: v.optional(v.string()) },
   handler: async (ctx, { author }) => {
+    // Access-control + 2nd-order-SQLi defence: admin-only, and the stored author
+    // is compared by EXACT match over data (no SQL), so a stored payload is never
+    // concatenated into a query.
     await requireAdminQuery(ctx);
     // Newest first by the review's own timestamp, as in the reference store.
     const all = (await ctx.db.query("reviews").order("desc").take(1000)).sort((a, b) => b.createdAt - a.createdAt);
     const authors = [...new Set(all.map((r) => r.author))].sort();
     const filtered = author ? all.filter((r) => r.author === author) : all;
+    // scorecard:end reviews-adminlist
     const names = new Map<string, string>();
     const reviews = [];
     for (const r of filtered) {

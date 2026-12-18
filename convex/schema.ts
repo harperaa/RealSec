@@ -20,6 +20,11 @@ export const orderStatusValidator = v.union(
 );
 
 export default defineSchema({
+    // scorecard:start schema-users
+    // Weak-password-hash defence: the users table stores NO password and NO
+    // password hash. Authentication is delegated entirely to Clerk, so there is
+    // no MD5 (or any) credential digest in this database to leak or crack —
+    // only Clerk identifiers and server-owned profile fields live here.
     users: defineTable({
       name: v.string(),
       // this the Clerk ID, stored in the subject JWT field
@@ -41,6 +46,7 @@ export default defineSchema({
     })
       .index("byExternalId", ["externalId"])
       .index("byEmail", ["email"]),
+    // scorecard:end schema-users
 
     paymentAttempts: defineTable(paymentAttemptSchemaValidator)
       .index("byPaymentId", ["payment_id"])

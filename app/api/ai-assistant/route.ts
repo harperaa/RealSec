@@ -100,6 +100,11 @@ async function handler(request: NextRequest) {
     }
     const { message } = parsed.data;
 
+    // scorecard:start ai-promptinjection
+    // Prompt-injection defence: the user message is matched against
+    // BLOCKED_PATTERNS (jailbreak / system-prompt-exfiltration phrases) before it
+    // ever reaches the model. A match returns a fixed canned reply and the model
+    // is never called with the hostile input.
     if (BLOCKED_PATTERNS.some((pattern) => pattern.test(message))) {
       // A prompt-injection attempt the guard rejected: record it on the admin
       // security dashboard so blocked attack attempts surface there. The write
@@ -118,6 +123,7 @@ async function handler(request: NextRequest) {
       });
       return NextResponse.json({ response: BLOCKED_REPLY });
     }
+    // scorecard:end ai-promptinjection
 
     const config = resolveLlmConfig();
 

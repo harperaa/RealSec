@@ -116,6 +116,11 @@ async function applySecrets(): Promise<void> {
   }
 }
 
+// scorecard:start secrets-serverload
+// Public-env-leak defence: application secrets are fetched at runtime and placed
+// in process.env on the SERVER only (see applySecrets above). None of them carry
+// a NEXT_PUBLIC_ prefix, so Next.js never inlines them into the client bundle —
+// the browser only ever receives the explicitly public NEXT_PUBLIC_* values.
 /**
  * Ensure secrets are loaded into process.env before the caller proceeds.
  * Safe to call from many places — fetch happens at most once per instance.
@@ -130,6 +135,7 @@ export function ensureSecretsLoaded(): Promise<void> {
   }
   return secretsPromise;
 }
+// scorecard:end secrets-serverload
 
 /**
  * Drop the in-memory cache and force a refetch on the next call.

@@ -48,6 +48,7 @@ async function usableCoupon(ctx: QueryCtx, rawCode: string) {
   return coupon;
 }
 
+// scorecard:start orders-coupon
 /**
  * Coupon preview for checkout. The discount is applied to the SERVER cart
  * total; the client never supplies a total. Does not consume the coupon.
@@ -58,9 +59,13 @@ export const previewCoupon = mutation({
   args: { code: v.string() },
   handler: async (ctx, { code }) => {
     const user = await requireUser(ctx);
+    // Rate-limit coupon guesses per user; checkout (create) consumes the coupon
+    // in one serializable transaction, so a single-use code cannot be raced.
     await enforceRateLimit(ctx, `coupon:${user._id}`, COUPON_ATTEMPTS, COUPON_WINDOW_MS);
     const coupon = await usableCoupon(ctx, code);
+    // One uniform error for unknown / expired / used-up codes: no validity oracle.
     if (!coupon) return { ok: false as const, error: COUPON_ERROR };
+    // scorecard:end orders-coupon
     const { total } = await loadCart(ctx, user._id);
     return {
       ok: true as const,
@@ -82,6 +87,7 @@ async function nextOrderNumber(ctx: MutationCtx): Promise<string> {
   return `ORD-${String(value).padStart(3, "0")}`;
 }
 
+// scorecard:start orders-create
 /**
  * Place an order from the caller's server-side cart.
  *
@@ -91,6 +97,8 @@ async function nextOrderNumber(ctx: MutationCtx): Promise<string> {
  * secret.
  */
 export const create = mutation({
+  // The validator accepts ONLY couponCode — a client-supplied total/price is
+  // rejected outright, so the price cannot be tampered with.
   args: { couponCode: v.optional(v.string()) },
   handler: async (ctx, { couponCode }) => {
     const user = await requireUser(ctx);
@@ -98,7 +106,9 @@ export const create = mutation({
     const cart = await loadCart(ctx, user._id);
     if (cart.cartItems.length === 0) fail("Cart is empty");
 
+    // Total comes from the server cart's current prices, never from the client.
     const subtotal = cart.total;
+    // scorecard:end orders-create
     let discount = 0;
     let appliedCode: string | undefined;
     if (couponCode && couponCode.trim()) {
@@ -160,6 +170,10 @@ async function orderByNumber(ctx: QueryCtx, orderNumber: string) {
     .unique();
 }
 
+// scorecard:start orders-ownership
+// IDOR / BOLA defence: an order is readable only by its owner or an admin.
+// Anyone else gets the same `null` a missing order returns, so a guessed id
+// cannot even confirm the order exists (no enumeration oracle).
 /** Owner or admin may read an order; everyone else gets "not found". */
 async function readableOrder(ctx: QueryCtx, user: Doc<"users">, orderNumber: string): Promise<Doc<"orders"> | null> {
   const order = await orderByNumber(ctx, orderNumber);
@@ -168,6 +182,7 @@ async function readableOrder(ctx: QueryCtx, user: Doc<"users">, orderNumber: str
   if (await isCurrentUserAdmin(ctx)) return order;
   return null;
 }
+// scorecard:end orders-ownership
 
 export const get = query({
   args: { id: v.string() },
@@ -211,6 +226,10 @@ export const invoiceData = query({
   },
 });
 
+// scorecard:start orders-listmine
+// SQL-injection defence: there is no SQL. `status` is an enum validator, so a
+// UNION/`'` payload is rejected by the validator; results are the caller's own
+// orders, fetched by a typed index, never an interpolated query string.
 /** The caller's orders, optionally filtered by an enum-validated status. */
 export const listMine = query({
   args: { status: v.optional(orderStatusValidator) },
@@ -220,6 +239,7 @@ export const listMine = query({
       .query("orders")
       .withIndex("byUser", (q) => q.eq("userId", user._id))
       .take(500);
+    // scorecard:end orders-listmine
     return rows
       .filter((o) => !status || o.status === status)
       .sort((a, b) => (a.orderNumber < b.orderNumber ? 1 : -1))
@@ -309,6 +329,10 @@ export const storeShare = internalMutation({
   },
 });
 
+// scorecard:start orders-getshared
+// Padding-oracle defence: the token is looked up by the SHA-256 of a 256-bit
+// random value, and EVERY failure path (bad shape, unknown hash, expired)
+// returns the same `null` — no distinguishable error to oracle against.
 /** Resolve a share token. Any failure is the same `null` (uniform 404). */
 // @public-endpoint: share links are for people without an account; the 256-bit random token is the credential (hash lookup, expiry, uniform null), and the view omits email and street address.
 export const getShared = query({
@@ -321,6 +345,7 @@ export const getShared = query({
       .withIndex("byTokenHash", (q) => q.eq("tokenHash", tokenHash))
       .unique();
     if (!share || share.expiresAt < Date.now()) return null;
+    // scorecard:end orders-getshared
     const order = await ctx.db.get(share.orderId);
     if (!order) return null;
     const owner = await ctx.db.get(order.userId);

@@ -148,6 +148,7 @@ export async function logSecurity(
   severity: SecuritySeverity,
   metadata: SecurityMetadata
 ): Promise<Id<"securityEvents">> {
+  // scorecard:start securitylog-redact
   // SECURITY: Sanitize PII before logging
   // Preserves enough info for security analysis while protecting user privacy
   // Every field is size-capped because logSecurityViolation is gated only by a
@@ -170,6 +171,7 @@ export async function logSecurity(
     actionType: capShort(metadata.actionType),
     requestPayload: capForLog(metadata.requestPayload),
   };
+  // scorecard:end securitylog-redact
 
   // Direct insert - no scheduler, no separate transaction
   const eventId = await insertSecurityEvent(ctx, {

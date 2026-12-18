@@ -5,6 +5,7 @@ import { getCurrentUser } from "./users";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+// scorecard:start support-submit
 /**
  * Submit a support request. The ticket is persisted; an optional screenshot
  * URL is validated as an http(s) URL and stored as text only. The server never
@@ -39,6 +40,7 @@ export const submit = mutation({
         fail("Screenshot URL must be a valid http(s) URL");
       screenshotUrl = raw;
     }
+    // scorecard:end support-submit
     // Anonymous submissions share one global bucket; signed-in users get their own.
     await enforceRateLimit(ctx, user ? `support:${user._id}` : "support:anon", user ? 5 : 30, 60 * 60_000);
     await ctx.db.insert("supportTickets", {

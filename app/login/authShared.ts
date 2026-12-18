@@ -32,6 +32,7 @@ export const DEMO_CREDENTIALS = {
   password: "iloveduck",
 } as const;
 
+// scorecard:start safe-redirect
 /**
  * Open-redirect guard for `?redirect=`. Only same-origin relative paths are
  * allowed: must start with a single "/", must not start with "//" or "/\"
@@ -52,6 +53,7 @@ export function safeRedirect(value: string | null | undefined): string | null {
     return null;
   }
 }
+// scorecard:end safe-redirect
 
 /**
  * Message for a Clerk error outside the login form (sign-up, password reset):
