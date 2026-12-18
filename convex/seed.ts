@@ -99,7 +99,7 @@ export const catalog = internalMutation({
     if (stream) await ctx.db.patch(stream._id, { liveVideoId: OFFICIAL_VIDEO_ID });
     else
       await ctx.db.insert("streamConfig", {
-        title: "OopsSec Live — Ducks quacking on a river in the forest",
+        title: "RealSec Live — Ducks quacking on a river in the forest",
         liveVideoId: OFFICIAL_VIDEO_ID,
         rtmpUrl: "rtmp://ingest.oopssec.store/live",
         streamKey: `live_${randomHex(16)}`,

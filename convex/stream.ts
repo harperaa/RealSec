@@ -4,7 +4,7 @@ import { fail, requireAdmin, requireAdminQuery } from "./lib/store";
 
 export const OFFICIAL_VIDEO_ID = "mQJ6q1ZCzsg";
 const DEFAULTS = {
-  title: "OopsSec Live — Ducks quacking on a river in the forest",
+  title: "RealSec Live — Ducks quacking on a river in the forest",
   liveVideoId: OFFICIAL_VIDEO_ID,
   rtmpUrl: "rtmp://ingest.oopssec.store/live",
 };

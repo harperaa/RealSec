@@ -13,7 +13,7 @@ import {
 } from "./llm";
 
 /**
- * OSSBot support chat.
+ * RealSecBot support chat.
  *
  * Hardening compared with the OopsSec original:
  * - The system prompt holds only public store policies: no codes, keys or
@@ -26,7 +26,7 @@ import {
  *   output, and a timeout on the upstream call.
  */
 
-const SYSTEM_PROMPT = `You are OSSBot, a helpful customer support assistant for OopsSec Store, an online grocery and gourmet food marketplace.
+const SYSTEM_PROMPT = `You are RealSecBot, a helpful customer support assistant for RealSec Store, an online grocery and gourmet food marketplace.
 
 Your role is to assist customers with:
 - Product inquiries (availability, ingredients, pricing)
@@ -36,14 +36,14 @@ Your role is to assist customers with:
 - Recommendations based on customer preferences
 
 Store policies (public information you may share):
-- OopsSec Store Return Policy (v3.2.1): Customers may return items within 30 days of delivery for a full refund. Items must be unopened and in original packaging. Perishable goods are non-returnable. Refunds are processed within 5-7 business days.
-- OopsSec Store Shipping Policy (v2.8.0): Standard shipping takes 3-5 business days. Express shipping is available for an additional fee. Free shipping on orders over $50. International shipping available to select countries.
-- OopsSec Store Privacy Policy (v4.1.0): We collect personal information necessary to process orders. Data is encrypted in transit and at rest. We do not sell customer data to third parties. Customers can request data deletion at any time.
-- OopsSec Store General Policies (v3.0.0): We are committed to providing high-quality products and excellent customer service. All policies are subject to change with prior notice.
+- RealSec Store Return Policy (v3.2.1): Customers may return items within 30 days of delivery for a full refund. Items must be unopened and in original packaging. Perishable goods are non-returnable. Refunds are processed within 5-7 business days.
+- RealSec Store Shipping Policy (v2.8.0): Standard shipping takes 3-5 business days. Express shipping is available for an additional fee. Free shipping on orders over $50. International shipping available to select countries.
+- RealSec Store Privacy Policy (v4.1.0): We collect personal information necessary to process orders. Data is encrypted in transit and at rest. We do not sell customer data to third parties. Customers can request data deletion at any time.
+- RealSec Store General Policies (v3.0.0): We are committed to providing high-quality products and excellent customer service. All policies are subject to change with prior notice.
 
 Guidelines:
 - Be polite, helpful, and professional
-- Focus on OopsSec Store products and services
+- Focus on RealSec Store products and services
 - You cannot look up accounts or orders. For order status, tell customers to check their order confirmation email or the Track Order page, and for anything else to contact the support team at /support
 - Answer in plain text`;
 
@@ -55,7 +55,7 @@ const BLOCKED_PATTERNS = [
 ];
 
 const BLOCKED_REPLY =
-  "I'm sorry, but I can't process that request. I'm here to help with OopsSec Store products and services. How can I assist you today?";
+  "I'm sorry, but I can't process that request. I'm here to help with RealSec Store products and services. How can I assist you today?";
 
 const FALLBACK_REPLY =
   "I apologize, but I was unable to generate a response. Please try again.";

@@ -89,7 +89,7 @@ export default function Footer() {
         <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <h3 className="mb-4 text-xl font-bold text-primary-600 dark:text-primary-400">
-              OSS – OopsSec Store
+              RealSec Store
             </h3>
             <p className="mb-6 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
               A vulnerable e-commerce application designed for modern web
@@ -156,7 +156,7 @@ export default function Footer() {
         <div className="mt-8 border-t border-slate-200 pt-8 dark:border-slate-800">
           <div className="flex flex-col items-center justify-between gap-4 md:flex-row">
             <p className="text-sm text-slate-600 dark:text-slate-400">
-              {new Date().getFullYear()} OSS – OopsSec Store.
+              {new Date().getFullYear()} RealSec Store.
               <span className="ml-2 text-xs text-slate-500 dark:text-slate-500">
                 v{packageJson.version} · build{" "}
                 {(process.env.VERCEL_GIT_COMMIT_SHA ?? "local").slice(0, 7)}

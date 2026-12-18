@@ -44,7 +44,7 @@ export default async function LivePage() {
               ></iframe>
             </div>
             <p className="mt-4 text-center text-sm text-slate-500 dark:text-slate-400">
-              Now streaming · OopsSec Live productions
+              Now streaming · RealSec Live productions
             </p>
           </div>
         </section>

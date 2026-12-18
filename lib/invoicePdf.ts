@@ -37,7 +37,7 @@ export async function renderInvoicePdf(data: InvoiceData): Promise<Uint8Array> {
     page.drawText(value, { x, y, size, font: bold ? helveticaBold : helvetica });
 
   let y = height - 50;
-  page.drawText("OSS - OopsSec Store", { x: 180, y, size: 24, font: helveticaBold, color: rgb(0, 0, 0) });
+  page.drawText("RealSec Store", { x: 180, y, size: 24, font: helveticaBold, color: rgb(0, 0, 0) });
   y -= 30;
   page.drawText("INVOICE", { x: 270, y, size: 14, font: helvetica, color: rgb(0.3, 0.3, 0.3) });
 
@@ -89,7 +89,7 @@ export async function renderInvoicePdf(data: InvoiceData): Promise<Uint8Array> {
   text(`$${data.total.toFixed(2)}`, 480, y, 12, true);
 
   y -= 50;
-  page.drawText("Thank you for shopping with OopsSec Store!", {
+  page.drawText("Thank you for shopping with RealSec Store!", {
     x: 180,
     y,
     size: 8,

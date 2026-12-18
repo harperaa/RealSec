@@ -50,7 +50,7 @@ function unreachableBody(kind: EndpointKind, endpoint: ReactNode): ReactNode {
     case "local":
       return (
         <>
-          Nothing is answering at {endpoint}. OSSBot runs on a local model
+          Nothing is answering at {endpoint}. RealSecBot runs on a local model
           served by{" "}
           <a
             href="https://ollama.com/download"
@@ -104,7 +104,7 @@ function panelContent(
   switch (code) {
     case "llm_unreachable":
       return {
-        title: "OSSBot can't reach its language model",
+        title: "RealSecBot can't reach its language model",
         body: unreachableBody(kind, endpoint),
         command,
       };

@@ -6,6 +6,8 @@ import Link from "next/link";
 import { useSignIn } from "@clerk/nextjs/legacy";
 import { useConvexAuth, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import CopyButton from "./CopyButton";
+import { DEMO_CREDENTIALS, SHOW_DEMO_CREDENTIALS } from "./authShared";
 import {
   BUTTON_CLASS,
   INPUT_CLASS,
@@ -152,6 +154,20 @@ export default function LoginForm() {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
+      {SHOW_DEMO_CREDENTIALS && (
+        <>
+          <p className="text-sm text-slate-700 dark:text-slate-300">
+            Use the following credentials to login:
+          </p>
+          <p className="text-sm text-slate-700 dark:text-slate-300">
+            Email: <b>{DEMO_CREDENTIALS.email}</b>{" "}
+            <CopyButton text={DEMO_CREDENTIALS.email} label="email" />
+            <br />
+            Password: <b>{DEMO_CREDENTIALS.password}</b>{" "}
+            <CopyButton text={DEMO_CREDENTIALS.password} label="password" />
+          </p>
+        </>
+      )}
       <div>
         <label htmlFor="email" className={LABEL_CLASS}>
           Email

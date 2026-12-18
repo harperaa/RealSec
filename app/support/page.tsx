@@ -45,7 +45,7 @@ export default function SupportPage() {
                     href="/support/ai-assistant"
                     className="inline-flex items-center gap-2 rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary-700 dark:bg-primary-500 dark:hover:bg-primary-600"
                   >
-                    Chat with OSSBot
+                    Chat with RealSecBot
                     <svg
                       className="h-4 w-4"
                       fill="none"

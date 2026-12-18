@@ -3,9 +3,9 @@ import Footer from "../components/Footer";
 import GiftCardsClient from "./GiftCardsClient";
 
 export const metadata = {
-  title: "Gift Cards — OopsSec Store",
+  title: "Gift Cards — RealSec Store",
   description:
-    "Send an OopsSec Store gift card to a friend. Choose a denomination, add a personal message, and we'll deliver it by email.",
+    "Send a RealSec Store gift card to a friend. Choose a denomination, add a personal message, and we'll deliver it by email.",
 };
 
 export default function GiftCardsPage() {

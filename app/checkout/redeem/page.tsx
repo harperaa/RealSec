@@ -3,7 +3,7 @@ import Footer from "../../components/Footer";
 import RedeemClient from "./RedeemClient";
 
 export const metadata = {
-  title: "Redeem a Gift Card — OopsSec Store",
+  title: "Redeem a Gift Card — RealSec Store",
   description:
     "Enter a gift card code to credit its value to your account balance.",
 };

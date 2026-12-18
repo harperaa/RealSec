@@ -14,9 +14,9 @@ const poppins = Poppins({
 });
 
 export const metadata: Metadata = {
-  title: "OSS – OopsSec Store",
+  title: "RealSec Store",
   description:
-    "RealSec: a secure rebuild of the OopsSec Store e-commerce app on Secure Vibe Coding OS.",
+    "RealSec Store: a secure e-commerce storefront built on Secure Vibe Coding OS.",
 };
 
 export default function RootLayout({

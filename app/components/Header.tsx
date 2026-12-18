@@ -89,7 +89,7 @@ export default function Header() {
             href="/"
             className="text-2xl font-bold tracking-tight text-primary-600 dark:text-primary-400"
           >
-            OopsSec Store
+            RealSec Store
           </Link>
 
           <div className="hidden items-center gap-8 md:flex">

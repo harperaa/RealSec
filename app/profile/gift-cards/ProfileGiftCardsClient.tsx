@@ -117,7 +117,7 @@ export default function ProfileGiftCardsClient() {
               No gift cards sent yet
             </h2>
             <p className="mb-8 text-slate-600 dark:text-slate-400">
-              Surprise someone with an OopsSec Store gift card.
+              Surprise someone with a RealSec Store gift card.
             </p>
             <Link
               href="/gift-cards"

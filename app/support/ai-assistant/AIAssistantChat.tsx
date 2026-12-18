@@ -109,7 +109,7 @@ export default function AIAssistantChat({
           </div>
           <div>
             <h2 className="font-semibold text-slate-900 dark:text-white">
-              OSSBot
+              RealSecBot
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               AI Customer Support Assistant
@@ -137,11 +137,11 @@ export default function AIAssistantChat({
               </svg>
             </div>
             <h3 className="mb-2 font-medium text-slate-900 dark:text-white">
-              Welcome to OSSBot!
+              Welcome to RealSecBot!
             </h3>
             <p className="max-w-sm text-sm text-slate-500 dark:text-slate-400">
               I&apos;m here to help you with product inquiries, order status,
-              returns, and general questions about OopsSec Store.
+              returns, and general questions about RealSec Store.
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-2">
               {[

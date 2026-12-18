@@ -60,7 +60,7 @@ export default function Terms() {
               </h2>
               <div className="space-y-4 text-slate-700 dark:text-slate-300">
                 <p className="leading-relaxed">
-                  OopsSec Store ships with real, exploitable vulnerabilities.
+                  RealSec Store ships with real, exploitable vulnerabilities.
                   Never:
                 </p>
                 <ul className="ml-6 list-disc space-y-2">
@@ -153,7 +153,7 @@ export default function Terms() {
               </h2>
               <div className="space-y-4 text-slate-700 dark:text-slate-300">
                 <p className="leading-relaxed">
-                  OopsSec Store is released under the MIT License. It lets you
+                  RealSec Store is released under the MIT License. It lets you
                   use, copy, modify, redistribute and sell the code, commercial
                   training included, as long as the copyright notice and license
                   text stay with every copy. The warnings above are safety

@@ -4,8 +4,8 @@ import Footer from "../../components/Footer";
 import ProfileGiftCardsClient from "./ProfileGiftCardsClient";
 
 export const metadata = {
-  title: "Your Gift Cards — OopsSec Store",
-  description: "Review the gift cards you've sent from your OopsSec account.",
+  title: "Your Gift Cards — RealSec Store",
+  description: "Review the gift cards you've sent from your RealSec account.",
 };
 
 export default function ProfileGiftCardsPage() {

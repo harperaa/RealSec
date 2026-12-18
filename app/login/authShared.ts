@@ -16,6 +16,23 @@ export const LINK_CLASS =
 export const INVALID_CREDENTIALS = "Invalid email or password";
 
 /**
+ * Demo-credentials box on /login (a demo feature ported from OopsSec, not a
+ * vulnerability). Gated by NEXT_PUBLIC_SHOW_DEMO_CREDENTIALS: on for local and
+ * the dev preview (Doppler dev), off by default so production hides it. These
+ * are throwaway PUBLIC demo credentials for a seeded demo customer, so they
+ * live in the page source, not a secret store. The seeded account holds demo
+ * data only. The displayed account is a customer, never an admin.
+ */
+export const SHOW_DEMO_CREDENTIALS =
+  process.env.NEXT_PUBLIC_SHOW_DEMO_CREDENTIALS === "true" ||
+  process.env.NEXT_PUBLIC_SHOW_DEMO_CREDENTIALS === "1";
+
+export const DEMO_CREDENTIALS = {
+  email: "alice@example.com",
+  password: "iloveduck",
+} as const;
+
+/**
  * Open-redirect guard for `?redirect=`. Only same-origin relative paths are
  * allowed: must start with a single "/", must not start with "//" or "/\"
  * (protocol-relative / backslash tricks), and must not contain control
