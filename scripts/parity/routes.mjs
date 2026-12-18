@@ -81,7 +81,13 @@ export const ROUTES = [
   { name: "admin-as-customer", path: "/admin", as: "customer", note: "non-admin sees Access Denied" },
 
   // ----------------------------------------------------------------- admin
-  { name: "admin", path: "/admin", as: "admin" },
+  {
+    name: "admin",
+    path: "/admin",
+    as: "admin",
+    deviation:
+      "RealSec appends two admin-only security-monitoring links (Security Monitor → /dashboard/security, SIEM Console → /monitoring/siem) to the bottom of the admin link grid; OopsSec's admin page has no such console, so the extra card row is an intentional addition.",
+  },
   { name: "admin-products", path: "/admin/products", as: "admin" },
   {
     name: "admin-analytics",

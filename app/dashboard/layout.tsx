@@ -1,3 +1,6 @@
+"use client"
+
+import { usePathname } from "next/navigation"
 import { AppSidebar } from "@/app/dashboard/app-sidebar"
 import { SiteHeader } from "@/app/dashboard/site-header"
 import { LoadingBar } from "@/app/dashboard/loading-bar"
@@ -11,6 +14,15 @@ export default function DashboardLayout({
 }: {
   children: React.ReactNode
 }) {
+  const pathname = usePathname()
+
+  // The security dashboard is a full-width SIEM console: it renders its own
+  // dark shell (app/dashboard/security/page.tsx) and intentionally has no
+  // left sidebar, so skip the sidebar chrome for that route.
+  if (pathname?.startsWith("/dashboard/security")) {
+    return <>{children}</>
+  }
+
   return (
     <SidebarProvider
       style={
