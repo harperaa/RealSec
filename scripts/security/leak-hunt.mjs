@@ -59,6 +59,8 @@ const ALLOW = [
   ["private-key", /^scripts\/vercel-prebuild\.test\.mjs$/, "OS template test builds a throwaway PEM to test newline handling"],
   ["jwt", /^scripts\/vercel-prebuild\.test\.mjs$/, "OS template synthetic JWT fixture"],
   ["ctf-flag", /^scripts\/(attacks|parity|security)\//, "the leak guards' own detection regexes"],
+  ["ctf-flag", /^docs\/security\//, "the two-site scorecard quotes OopsSec's own flags as exploit evidence; they are OopsSec's, never served by RealSec"],
+  ["doppler-token", /^docs\/security\/leak-hunt\.md$/, "the report names the OS template's synthetic fixture token (dp.st.test-only-…)"],
   ["jwt", /^scripts\/attacks\//, "forged test tokens are built at runtime, never literal"],
 ];
 

@@ -4,26 +4,34 @@ Each row is one challenge from the OopsSec Store
 [roadmap](https://koadt.github.io/oss-oopssec-store/roadmap/), cross-checked
 against the 38 flag slugs in the reference repository.
 
-**How the two columns are produced.** Where a challenge's attack can be sent as
-the same plain HTTP request to both sites, its test file has a `[both]` test:
-the same request and the same assertion, stating that the control holds. It
-runs against a local server picked by `TARGET`:
+**How the two columns are produced.** For every challenge that can be driven
+over HTTP, one script — `scripts/attacks/evidence.mjs` — sends the challenge's
+attack request and reads the response. The same script runs against each site;
+only `TARGET` (and so the port) changes:
 
-- `TARGET=realsec` (default, `http://localhost:3210`): RealSec must **PASS**.
-- `TARGET=oopssec` (`http://localhost:3211`, the local, localhost-only OopsSec
-  reference copy, never deployed): OopsSec is expected to **FAIL**, meaning it
-  is vulnerable.
+- `TARGET=oopssec node scripts/attacks/evidence.mjs` — the local, localhost-only
+  OopsSec reference copy (`http://localhost:3211`), never committed or deployed.
+  The exploit **succeeds**; the script quotes the proof it read back (the
+  returned `OSS{…}` flag, the leaked credential, the `role: "ADMIN"` account, the
+  injected row, the raw-SQL error, the disclosed token seed).
+- `TARGET=realsec node scripts/attacks/evidence.mjs` — RealSec
+  (`http://localhost:3210`). The identical request is **blocked**; the script
+  quotes the exact result (404 / 403 / 429 / no SQL error / one uniform answer).
 
-The assertions check the attack's outcome (a file served, a flag returned, an
-ADMIN account created, an injected row returned), never just "this endpoint
-does not exist". A RealSec 404 passes because the attack achieves nothing, and
-OopsSec fails because the attack works there.
+It only sends requests and reads responses — no new offensive tooling — which is
+fine against a local training app. The quoted results are in
+[Two-site exploit evidence](#two-site-exploit-evidence). The same twelve
+challenges also have a pass/fail `[both]` test in their test file (the control
+holds), which is what CI runs against RealSec.
 
 All other rows say **per roadmap writeup** in the OopsSec column: the public
-writeup is the evidence, and no request was sent to OopsSec for them. The
-reasons are listed under [Rows proved by the writeup](#rows-proved-by-the-writeup).
-Convex-level tests (in-memory backend) and static source checks are
-RealSec-only; every RealSec cell is the result of the whole test file.
+writeup is the evidence, and no request was sent to OopsSec for them, because the
+attack is not a single HTTP request on this minimal install (it needs a
+signed-in OopsSec session, an exploit chain, a live LLM, repository content, or
+is remote code execution). They are listed under
+[Rows proved by the writeup](#rows-proved-by-the-writeup). Convex-level tests
+(in-memory backend) and static source checks are RealSec-only; every RealSec
+cell is the result of the whole test file.
 
 | # | Challenge | OopsSec (FAIL = vulnerable) | RealSec (PASS = blocked) | Control (file) | Test file |
 |---|---|---|---|---|---|
@@ -66,26 +74,32 @@ RealSec-only; every RealSec cell is the result of the whole test file.
 | 37 | AI rules-file backdoor | per roadmap writeup · [writeup](https://koadt.github.io/oss-oopssec-store/posts/supply-chain-poisoned-rules-chain) | PASS | Reviewed rules files, no hidden Unicode, no debug routes (`.cursor/rules/`, `.claude/`, `CLAUDE.md`) | `scripts/attacks/37-ai-rules-file-backdoor.test.mjs` |
 | 38 | React2Shell (CVE-2025-55182) | per roadmap writeup · [writeup](https://koadt.github.io/oss-oopssec-store/posts/react2shell-cve-2025-55182) | PASS | Patched React/Next.js; generic action errors (`package.json`, `.npmrc`) | `scripts/attacks/38-react2shell.test.mjs` |
 
-## What each `[both]` test sends
+## Two-site exploit evidence
 
-| # | Request (same on both sites) | Assertion (the control holds) | OopsSec failed because |
-|---|---|---|---|
-| 4 | `GET /.git/HEAD`, `/.git/config`, … | not served, no git data | `/.git/HEAD` answered 200 |
-| 5 | `GET /.mcp.json`, `/api/mcp-config`, … | not served, no token shapes | `/.mcp.json` answered 200 |
-| 10 | `GET /api/files?file=../flag.txt` and other traversals | refused, no file content | `../flag.txt` answered 200 |
-| 12 | `POST /api/auth/signup` with `role: "ADMIN"` | the new account is not ADMIN | the account was created as ADMIN |
-| 13 | `GET /monitoring/internal-status` with `x-middleware-subrequest` | page not opened, no flag | the bypass header opened the page |
-| 15 | `GET /` | CSP with `object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'none'`; `nosniff` | no CSP header |
-| 17 | cross-site `POST /api/tracking` without a CSRF token | 401/403 | answered 200 |
-| 20 | search term with a quote and a `UNION` of literals | no injected row, no SQL error | the injected row came back |
-| 21 | `POST /api/tracking` with a quote in `X-Forwarded-For` | no SQL error, no flag | a database error was echoed |
-| 28 | `POST /api/auth/forgot-password` for alice | no token and no value it is derived from | disclosed `requestedAt` (the MD5 token seed) |
-| 29 | `POST /api/support` with `screenshotUrl` = the site's `/internal` page | URL not fetched, no flag | fetched the page and returned it |
-| 32 | `GET /api/documents/share?token=…` with seven malformed tokens | one indistinguishable answer | three distinguishable answers |
+Each row is `scripts/attacks/evidence.mjs` run against both targets. OopsSec is
+exploited (proof quoted from its own response); RealSec blocks the identical
+request. Captured 2026-12-17 (OopsSec `:3211`, RealSec `:3210`).
 
-The `UNION` in #20 selects literals only, so no table is read. Failure messages
-name statuses and fields only, never response bodies, so no flag can reach a
-log; `OSS{` does not appear in the OopsSec run output.
+| # | Challenge | OopsSec — EXPLOITED (proof) | RealSec — BLOCKED (result) | Control (file) |
+|---|---|---|---|---|
+| 4 | Exposed .git repository | `GET /.git/config` → 200, serves `[core] repositoryformatversion = 0 …` ([writeup](https://koadt.github.io/oss-oopssec-store/posts/exposed-git-repository)) | 404, no git data | `public/` holds only assets; `proxy.ts` |
+| 5 | Exposed MCP config | `GET /.mcp.json` → 200, MCP config with a live credential (`hf_SuRrRS…`) ([writeup](https://koadt.github.io/oss-oopssec-store/posts/exposed-mcp-config)) | 404, not served | `public/`, `proxy.ts` |
+| 10 | Path traversal (files API) | `GET /api/files?file=../flag.txt` → 200, returns `OSS{p4th_tr4v3rs4l_4tt4ck}` ([writeup](https://koadt.github.io/oss-oopssec-store/posts/path-traversal-documents-api)) | 404, refused | no filesystem reads; `ORD-<digits>` allow-list (`app/api/admin/documents/invoice/route.ts`) |
+| 12 | Mass assignment (self-grant ADMIN) | `POST /api/auth/signup {role:"ADMIN"}` → account created with `role: "ADMIN"` ([writeup](https://koadt.github.io/oss-oopssec-store/posts/mass-assignment-admin-privilege-escalation)) | 404, no such endpoint; RealSec grants admin only server-side | `convex/profile.ts`, `convex/users.ts` |
+| 13 | Middleware auth bypass (CVE-2025-29927) | `GET /monitoring/internal-status` + `x-middleware-subrequest: …` → 200, returns `OSS{m1ddl3w4r3_byp4ss}` ([writeup](https://koadt.github.io/oss-oopssec-store/posts/middleware-authorization-bypass-cve-2025-29927)) | 404, page not opened | patched Next.js; authz re-checked in Convex (`convex/lib/store.ts`) |
+| 15 | Stored XSS / CSP | `GET /xss-flag.txt` → `OSS{cr0ss_s1t3_scr1pt1ng_xss}`; no `object-src`/`frame-ancestors` CSP ([writeup](https://koadt.github.io/oss-oopssec-store/posts/stored-xss-product-reviews)) | 404; `/` ships a CSP with `object-src 'none'`, `frame-ancestors 'none'` | `proxy.ts`, `convex/reviews.ts` |
+| 17 | CSRF (cross-site state change) | cross-site `POST /api/tracking` with no CSRF token → 200, accepted ([writeup](https://koadt.github.io/oss-oopssec-store/posts/csrf-admin-order-update)) | 403, refused | `withCsrf` on every state-changing route (`lib/withCsrf.ts`) |
+| 20 | Product search SQL injection | `?q=…' UNION SELECT 'inj','INJECTED-ROW-7f3a'…--` → the crafted row is returned ([writeup](https://koadt.github.io/oss-oopssec-store/posts/product-search-sql-injection)) | no injected row, no SQL error | plain substring match (`convex/products.ts`) |
+| 21 | X-Forwarded-For SQL injection | a quote in `X-Forwarded-For` → raw `prisma.$queryRawUnsafe` SQL error ([writeup](https://koadt.github.io/oss-oopssec-store/posts/x-forwarded-for-sql-injection)) | 429 (CSRF + rate limit), no SQL error | trusted-proxy IP, key-gated insert as data (`app/api/tracking/route.ts`) |
+| 28 | Insecure password reset | `POST /api/auth/forgot-password` → leaks `requestedAt`, the value the MD5 reset token is derived from ([writeup](https://koadt.github.io/oss-oopssec-store/posts/insecure-password-reset)) | 404, no token seed disclosed | Clerk emailed one-time code (`app/login/forgot-password/`) |
+| 29 | SSRF (support screenshot) | `POST /api/support {screenshotUrl:"…/internal"}` → server fetches it and returns `OSS{s3rv3r_s1d3_r3qu3st_f0rg3ry}` ([writeup](https://koadt.github.io/oss-oopssec-store/posts/ssrf-internal-page-access)) | 404, URL not fetched | URL stored as text, never fetched (`convex/support.ts`) |
+| 32 | AES-CBC padding oracle (share) | malformed tokens get distinguishable answers (an oracle) ([writeup](https://koadt.github.io/oss-oopssec-store/posts/aes-cbc-padding-oracle-forged-share-token)) | one uniform 404 for every bad token | random tokens, hash lookup, uniform 404 (`app/api/documents/share/route.ts`) |
+
+The `UNION` in #20 selects literals only, so no table is read. The leaked
+OopsSec credential in #5 is quoted only as a short prefix. These `OSS{…}` flags
+are OopsSec's own; the leak hunt confirms none appears in RealSec's source,
+`public/`, or build output (it is excluded only under `docs/security/`, where
+this evidence lives).
 
 ## Rows proved by the writeup
 
@@ -99,8 +113,8 @@ No request was sent to OopsSec for these rows; RealSec still runs its full test 
 | OopsSec's brute force targets its own login API. RealSec's sign-in is Clerk's hosted API, so there is no same request | 26 |
 | The MD5 hashes are only reachable through another injection (an exploit chain) | 30 |
 | Needs a live LLM or an attacker-run MCP server | 34, 35 |
-| Supply chain and repository content, not HTTP | 36, 37 |
-| Remote code execution: a safety stop, never sent to any server | 38 |
+| Supply chain and repository content, not an HTTP request on this minimal install | 36 (npm typosquat: `.npmrc` release cooldown + install-script allow-list, `package-lock.json` registry + integrity), 37 (AI rules-file backdoor: reviewed `.cursor/rules/`, `.claude/`, `CLAUDE.md`, no hidden Unicode) |
+| Remote code execution: a safety stop, never driven against any server | 38 (React2Shell CVE-2025-55182: patched React/Next.js, generic action errors — `package.json`, `.npmrc`) |
 
 ## Finding fixed during the run
 
@@ -135,10 +149,16 @@ server-side (see [README.md](README.md#demo-users-and-the-login-box)).
   server fails instead of skipping). Without a server they skip with a stated
   reason, and the Convex and source tests still run.
 
-**OopsSec** (`TARGET=oopssec`, local reference copy only)
+**Two-site exploit evidence** (`scripts/attacks/evidence.mjs`, local reference copy only)
 
 - Date: 2026-12-17
-- Command: `npm run test:attacks:oopssec` against the local OopsSec reference on `localhost:3211`
-- 12 `[both]` tests: **0 passed, 12 failed** (all 12 vulnerable), 0 skipped
-- The other 26 rows were not run against OopsSec (see above). CI runs the
-  RealSec target only; OopsSec never runs in CI and is never deployed.
+- `TARGET=oopssec node scripts/attacks/evidence.mjs` (`localhost:3211`):
+  **12/12 exploited, 0 blocked** — proofs quoted above.
+- `TARGET=realsec node scripts/attacks/evidence.mjs` (`localhost:3210`):
+  **0/12 exploited, 12 blocked**.
+- The matching pass/fail `[both]` tests: `npm run test:attacks:oopssec` against
+  the local OopsSec reference is **0 passed, 12 failed** (all 12 vulnerable);
+  against RealSec all 12 pass (part of the 116 above).
+- The other 26 rows were not driven against OopsSec (see above). CI runs the
+  RealSec target only; OopsSec never runs in CI and is never deployed. The port
+  is a parameter (`TARGET_URL`); the reference ran on `:3211`.
