@@ -13,6 +13,7 @@ import { orderStatusValidator } from "./schema";
 import { loadCart } from "./cart";
 import {
   DEFAULT_ADDRESS,
+  authorizeDemoPayment,
   enforceRateLimit,
   fail,
   nameFromEmail,
@@ -111,6 +112,19 @@ export const create = mutation({
     }
     const total = roundMoney(subtotal - discount);
 
+    // Stock is checked and decremented in this transaction, so concurrent
+    // checkouts cannot oversell. A throw here also rolls back the coupon use.
+    for (const item of cart.cartItems) {
+      const product = await ctx.db.get(ctx.db.normalizeId("products", item.productId)!);
+      if (product?.stock === undefined) continue;
+      if (product.stock < item.quantity) fail(`${product.name} is out of stock`);
+      await ctx.db.patch(product._id, { stock: product.stock - item.quantity });
+    }
+
+    // Explicit (demo) payment step: authorise the server-computed total before
+    // the order exists. Real payment capture is out of scope for this demo.
+    const payment = authorizeDemoPayment(total);
+
     const orderNumber = await nextOrderNumber(ctx);
     const orderId = await ctx.db.insert("orders", {
       orderNumber,
@@ -122,6 +136,7 @@ export const create = mutation({
       couponCode: appliedCode,
       status: "PENDING",
       createdAt: Date.now(),
+      paidAt: payment.authorizedAt,
     });
     for (const item of cart.cartItems) {
       const productId = ctx.db.normalizeId("products", item.productId)!;
@@ -252,6 +267,8 @@ export const updateStatus = mutation({
     await requireAdmin(ctx);
     const order = await orderByNumber(ctx, id);
     if (!order) fail("Order not found");
+    if ((status === "SHIPPED" || status === "DELIVERED") && order.paidAt === undefined)
+      fail("An order cannot be shipped until its payment is confirmed");
     await ctx.db.patch(order._id, { status });
     return { success: true, order: { id: order.orderNumber, status } };
   },

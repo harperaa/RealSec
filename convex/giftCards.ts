@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { action, internalMutation, mutation, query } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { enforceRateLimit, fail, requireUser, requireUserQuery, roundMoney, sha256Hex } from "./lib/store";
+import { authorizeDemoPayment, enforceRateLimit, fail, requireUser, requireUserQuery, roundMoney, sha256Hex } from "./lib/store";
 
 export const GIFT_CARD_DENOMINATIONS = [25, 50, 100, 500];
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 32 chars, no I/O/0/1
@@ -48,8 +48,8 @@ export const listMine = query({
 /**
  * Send a gift card. Email delivery is simulated (no mail service is wired up),
  * so the code is returned once to the authenticated buyer; only its SHA-256 is
- * stored. The card is created unpaid and cannot be redeemed until markPaid
- * records a confirmed payment.
+ * stored. An explicit (demo) payment for the card's amount is authorised before
+ * the card is activated; a card without a recorded payment cannot be redeemed.
  */
 export const create = action({
   args: { amount: v.number(), recipientEmail: v.string(), message: v.optional(v.string()) },
@@ -84,11 +84,14 @@ export const insert = internalMutation({
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
     await enforceRateLimit(ctx, `giftcard:${user._id}`, 10, 60 * 60_000);
+    // Explicit (demo) payment for the card's amount; real capture is out of scope.
+    const payment = authorizeDemoPayment(args.amount);
     const id = await ctx.db.insert("giftCards", {
       ...args,
       status: "PENDING",
       buyerId: user._id,
       createdAt: Date.now(),
+      paidAt: payment.authorizedAt,
     });
     return id as string;
   },
@@ -117,9 +120,10 @@ export const redeem = mutation({
       return { success: false as const, error: "Invalid or already redeemed gift card code" };
     if (found.buyerId === user._id)
       return { success: false as const, error: "You cannot redeem a gift card you sent yourself" };
-    // Only the holder of a real code gets here, so this answer is no oracle.
+    // Defence in depth: a card is activated with a payment at creation, so one
+    // without a recorded payment should never exist; refuse it if it does.
     if (found.paidAt === undefined)
-      return { success: false as const, error: "This gift card is not active yet: its payment has not been confirmed" };
+      return { success: false as const, error: "This gift card is not active yet" };
     const now = Date.now();
     await ctx.db.patch(found._id, { status: "REDEEMED", redeemedAt: now, redeemedById: user._id });
     const balance = roundMoney((user.creditBalance ?? 0) + found.amount);

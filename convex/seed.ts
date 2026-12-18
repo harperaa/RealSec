@@ -203,6 +203,8 @@ export const demoUsers = internalMutation({
           total: subtotal,
           status,
           createdAt: Date.now() - (3 - k) * 86_400_000,
+          // These demo orders are past PENDING, so they are already paid.
+          paidAt: Date.now() - (3 - k) * 86_400_000,
         });
         for (const { p, qty } of products) {
           await ctx.db.insert("orderItems", { orderId, productId: p._id, name: p.name, quantity: qty, priceAtPurchase: p.price });

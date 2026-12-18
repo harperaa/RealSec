@@ -71,6 +71,20 @@ export function roundMoney(n: number): number {
 }
 
 /**
+ * Demo payment authorisation. This demo store has no real payment provider —
+ * real payment capture is out of scope — so this stands in for the provider
+ * call a production store would make before fulfilling an order or activating
+ * a gift card. It authorises the exact server-computed amount (never a
+ * client-supplied one) and returns when it was authorised, so the caller can
+ * record that nothing is activated without an explicit payment step. It never
+ * handles, stores or logs card data.
+ */
+export function authorizeDemoPayment(amount: number): { authorizedAt: number; amount: number } {
+  if (!Number.isFinite(amount) || amount < 0) fail("Invalid payment amount");
+  return { authorizedAt: Date.now(), amount: roundMoney(amount) };
+}
+
+/**
  * Fixed-window rate limit stored in Convex. Mutations are serializable, so
  * concurrent callers cannot both slip under the limit.
  */

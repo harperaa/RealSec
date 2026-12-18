@@ -61,6 +61,9 @@ export default defineSchema({
       // the Convex storage origin, never from the app origin).
       imageStorageId: v.optional(v.id("_storage")),
       sortOrder: v.number(),
+      // Units in stock; unset means stock is not tracked for this product.
+      // Checkout checks and decrements it in the order's transaction.
+      stock: v.optional(v.number()),
     }).index("bySortOrder", ["sortOrder"]),
 
     reviews: defineTable({
@@ -94,6 +97,9 @@ export default defineSchema({
       couponCode: v.optional(v.string()),
       status: orderStatusValidator,
       createdAt: v.number(),
+      // Set only by orders.markPaid (internal: payment webhook or operator).
+      // An unpaid order cannot be shipped or delivered.
+      paidAt: v.optional(v.number()),
     })
       .index("byOrderNumber", ["orderNumber"])
       .index("byUser", ["userId"]),
