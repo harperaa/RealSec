@@ -14,7 +14,60 @@
     "siemShown": 1,
     "siemScreenshot": 1,
     "loggingGaps": 32,
-    "loggingGapsWorthLogging": 9
+    "loggingGapsWorthLogging": 9,
+    "snippetShown": 33,
+    "snippetFiles": [
+      ".npmrc",
+      "CLAUDE.md",
+      "app/api/admin/documents/invoice/route.ts",
+      "app/api/ai-assistant/route.ts",
+      "app/login/authShared.ts",
+      "app/login/forgot-password/ForgotPasswordForm.tsx",
+      "app/profile/ProfileClient.tsx",
+      "convex/analytics.ts",
+      "convex/auth.config.ts",
+      "convex/giftCards.ts",
+      "convex/orders.ts",
+      "convex/products.ts",
+      "convex/profile.ts",
+      "convex/reviews.ts",
+      "convex/schema.ts",
+      "convex/stream.ts",
+      "convex/suppliers.ts",
+      "convex/support.ts",
+      "convex/wishlists.ts",
+      "docs/parity/DEVIATIONS.md",
+      "package.json",
+      "packages/secure-vibe-runtime/src/convex/securityLogger.ts",
+      "packages/secure-vibe-runtime/src/csrf.ts",
+      "packages/secure-vibe-runtime/src/secrets.ts",
+      "packages/secure-vibe-runtime/src/withRateLimit.ts",
+      "proxy.ts"
+    ],
+    "annotatedFiles": [
+      "app/api/admin/documents/invoice/route.ts",
+      "app/api/ai-assistant/route.ts",
+      "app/login/authShared.ts",
+      "app/login/forgot-password/ForgotPasswordForm.tsx",
+      "app/profile/ProfileClient.tsx",
+      "convex/analytics.ts",
+      "convex/auth.config.ts",
+      "convex/giftCards.ts",
+      "convex/orders.ts",
+      "convex/products.ts",
+      "convex/profile.ts",
+      "convex/reviews.ts",
+      "convex/schema.ts",
+      "convex/stream.ts",
+      "convex/suppliers.ts",
+      "convex/support.ts",
+      "convex/wishlists.ts",
+      "packages/secure-vibe-runtime/src/convex/securityLogger.ts",
+      "packages/secure-vibe-runtime/src/csrf.ts",
+      "packages/secure-vibe-runtime/src/secrets.ts",
+      "packages/secure-vibe-runtime/src/withRateLimit.ts",
+      "proxy.ts"
+    ]
   },
   "challenges": [
     {
@@ -44,6 +97,15 @@
           "shot": "/security/scorecard/01-rs-legit.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "// Public-env-leak defence: application secrets are fetched at runtime and placed\n// in process.env on the SERVER only (see applySecrets above). None of them carry\n// a NEXT_PUBLIC_ prefix, so Next.js never inlines them into the client bundle —\n// the browser only ever receives the explicitly public NEXT_PUBLIC_* values.\n/**\n * Ensure secrets are loaded into process.env before the caller proceeds.\n * Safe to call from many places — fetch happens at most once per instance.\n */\nexport function ensureSecretsLoaded(): Promise<void> {\n  if (!secretsPromise) {\n    secretsPromise = applySecrets().catch((err) => {\n      // Reset on failure so the next call retries instead of caching the error.\n      secretsPromise = null;\n      throw err;\n    });\n  }\n  return secretsPromise;\n}",
+        "file": "packages/secure-vibe-runtime/src/secrets.ts",
+        "lineStart": 120,
+        "lineEnd": 137,
+        "lang": "ts",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -114,6 +176,15 @@
           "shot": "/security/scorecard/02-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "/**\n * GDPR-style export of the caller's own data. Fields come from a fixed\n * allow-list (never a password or secret); errors are generic.\n */\nexport const exportData = query({\n  args: { format: v.string(), fields: v.array(v.string()) },\n  handler: async (ctx, { format, fields }) => {\n    const user = await requireUserQuery(ctx);\n    if (!format) fail(\"Missing required fields: format and fields\");\n    if (fields.length === 0) fail(\"Fields must be a non-empty array\");\n    // Information-disclosure defence: an unknown/__proto__ field is rejected with\n    // one generic message — no diagnostics, stack or internal state is leaked.\n    const allowed = new Set<string>(EXPORT_FIELDS);\n    if (fields.some((f) => !allowed.has(f))) fail(\"Invalid field names in export request\");",
+        "file": "convex/profile.ts",
+        "lineStart": 66,
+        "lineEnd": 79,
+        "lang": "ts",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -184,6 +255,15 @@
           "shot": "/security/scorecard/03-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "  // SECURITY: Sanitize PII before logging\n  // Preserves enough info for security analysis while protecting user privacy\n  // Every field is size-capped because logSecurityViolation is gated only by a\n  // shared key. If it leaks and without caps, one caller can write arbitrarily large rows\n  // and grow the securityEvents table until the dashboard's reads (and the\n  // retention cron's deletes) exceed Convex's per-transaction limit —\n  // silencing the monitoring it is meant to feed. Truncate rather than\n  // reject: a clipped event is still evidence. The two free-text fields get\n  // the long cap; everything else the short one.\n  const sanitizedMetadata = {\n    endpoint: capShort(metadata.endpoint),\n    origin: capShort(metadata.origin),\n    ipAddress: capShort(metadata.ipAddress), // IPs are needed for security analysis\n    fingerprint: capShort(metadata.fingerprint), // Fingerprints are anonymized identifiers\n    errorMessage: capForLog(metadata.errorMessage),\n    // PII fields are capped first (a masked email still keeps its domain), then sanitized\n    endUserEmail: sanitizeEmailForLog(capShort(metadata.endUserEmail)),\n    endUserName: sanitizeNameForLog(capShort(metadata.endUserName)),\n    endUserId: sanitizeIdForLog(capShort(metadata.endUserId)),\n    actionType: capShort(metadata.actionType),\n    requestPayload: capForLog(metadata.requestPayload),\n  };",
+        "file": "packages/secure-vibe-runtime/src/convex/securityLogger.ts",
+        "lineStart": 152,
+        "lineEnd": 173,
+        "lang": "ts",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -234,6 +314,15 @@
           "shot": "/security/scorecard/04-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": false,
+        "code": null,
+        "file": "docs/parity/DEVIATIONS.md",
+        "lineStart": null,
+        "lineEnd": null,
+        "lang": "text",
+        "note": "No application code: exposing a repository's .git directory is a web-server / deployment concern, not an app-level control. The vulnerable path was not ported. See docs/parity/DEVIATIONS.md."
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -284,6 +373,15 @@
           "shot": "/security/scorecard/05-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": false,
+        "code": null,
+        "file": "docs/parity/DEVIATIONS.md",
+        "lineStart": null,
+        "lineEnd": null,
+        "lang": "text",
+        "note": "No application code: RealSec serves no MCP config — /.mcp.json and /api/mcp were not ported, so there is nothing to expose. See docs/parity/DEVIATIONS.md."
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -354,6 +452,15 @@
           "shot": "/security/scorecard/06-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "// IDOR / BOLA defence: an order is readable only by its owner or an admin.\n// Anyone else gets the same `null` a missing order returns, so a guessed id\n// cannot even confirm the order exists (no enumeration oracle).\n/** Owner or admin may read an order; everyone else gets \"not found\". */\nasync function readableOrder(ctx: QueryCtx, user: Doc<\"users\">, orderNumber: string): Promise<Doc<\"orders\"> | null> {\n  const order = await orderByNumber(ctx, orderNumber);\n  if (!order) return null;\n  if (order.userId === user._id) return order;\n  if (await isCurrentUserAdmin(ctx)) return order;\n  return null;\n}",
+        "file": "convex/orders.ts",
+        "lineStart": 174,
+        "lineEnd": 184,
+        "lang": "ts",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -404,6 +511,15 @@
           "shot": "/security/scorecard/07-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "/**\n * Open-redirect guard for `?redirect=`. Only same-origin relative paths are\n * allowed: must start with a single \"/\", must not start with \"//\" or \"/\\\"\n * (protocol-relative / backslash tricks), and must not contain control\n * characters. Anything else is ignored.\n */\nexport function safeRedirect(value: string | null | undefined): string | null {\n  if (!value || typeof value !== \"string\") return null;\n  if (value.length > 2048) return null;\n  if (!value.startsWith(\"/\")) return null;\n  if (value.startsWith(\"//\") || value.startsWith(\"/\\\\\")) return null;\n  if (/[\\u0000-\\u001f\\u007f\\\\]/.test(value)) return null;\n  try {\n    const url = new URL(value, \"https://realsec.invalid\");\n    if (url.origin !== \"https://realsec.invalid\") return null;\n    return url.pathname + url.search + url.hash;\n  } catch {\n    return null;\n  }\n}",
+        "file": "app/login/authShared.ts",
+        "lineStart": 36,
+        "lineEnd": 55,
+        "lang": "ts",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -474,6 +590,15 @@
           "shot": "/security/scorecard/08-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "/**\n * One wishlist. Readable by its owner, an admin, or anyone when it is public\n * (the public view omits owner email and note). Otherwise `null`, the same as\n * a wishlist that does not exist.\n */\nexport const get = query({\n  args: { id: v.string() },\n  handler: async (ctx, { id }) => {\n    const user = await requireUserQuery(ctx);\n    const wid = ctx.db.normalizeId(\"wishlists\", id);\n    const w = wid ? await ctx.db.get(wid) : null;\n    if (!w) return null;\n    // BOLA defence: only the owner, an admin, or a public list is readable;\n    // anyone else gets the same `null` a missing wishlist returns.\n    const isOwner = w.userId === user._id;\n    const privileged = isOwner || (await isCurrentUserAdmin(ctx));\n    if (!privileged && !w.isPublic) return null;",
+        "file": "convex/wishlists.ts",
+        "lineStart": 52,
+        "lineEnd": 68,
+        "lang": "ts",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -544,6 +669,15 @@
           "shot": "/security/scorecard/09-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "/** Admin only (function-level authorization enforced server-side). */\nexport const update = mutation({\n  args: { liveVideoId: v.string() },\n  handler: async (ctx, { liveVideoId }) => {\n    // BFLA defence: requireAdmin runs server-side on every call, so a\n    // non-privileged customer calling this mutation is refused (\"Forbidden\").\n    await requireAdmin(ctx);\n    if (!VIDEO_ID_RE.test(liveVideoId)) fail(\"liveVideoId must be a valid YouTube video id\");",
+        "file": "convex/stream.ts",
+        "lineStart": 45,
+        "lineEnd": 52,
+        "lang": "ts",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -594,6 +728,15 @@
           "shot": "/security/scorecard/10-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "/**\n * GET /api/admin/documents/invoice?order=ORD-001 — invoice PDF for the admin\n * document repository.\n *\n * Replaces the OopsSec `/api/files?file=…` reader (path traversal): there is no\n * filesystem path at all. The order number must match `ORD-<digits>`, the\n * caller's Clerk session is forwarded to Convex, Convex re-checks that the\n * caller is the admin, and the PDF is rendered in memory.\n */\nasync function handler(request: NextRequest) {\n  const order = request.nextUrl.searchParams.get(\"order\") ?? \"\";\n  if (!/^ORD-\\d{1,9}$/.test(order)) {\n    return NextResponse.json(NOT_FOUND, { status: 404 });\n  }\n\n  const { userId, getToken } = await auth();\n  if (!userId) {\n    return NextResponse.json({ error: \"Unauthorized\" }, { status: 401 });\n  }\n  const token = await getToken({ template: \"convex\" });\n  const url = process.env.NEXT_PUBLIC_CONVEX_URL;\n  if (!token || !url) {\n    return NextResponse.json({ error: \"Unauthorized\" }, { status: 401 });\n  }\n\n  try {\n    const convex = new ConvexHttpClient(url);\n    convex.setAuth(token);\n    if (!(await convex.query(api.users.checkIsAdmin, {}))) {\n      return NextResponse.json({ error: \"Forbidden\" }, { status: 403 });\n    }\n    const data = await convex.query(api.orders.invoiceData, { id: order });\n    if (!data) return NextResponse.json(NOT_FOUND, { status: 404 });",
+        "file": "app/api/admin/documents/invoice/route.ts",
+        "lineStart": 11,
+        "lineEnd": 43,
+        "lang": "ts",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -664,6 +807,15 @@
           "shot": "/security/scorecard/11-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "/**\n * Place an order from the caller's server-side cart.\n *\n * The total is computed here from current product prices; the optional coupon\n * is validated and consumed in the same serializable transaction, so a coupon\n * cannot be redeemed twice by racing requests. No client total, no payment\n * secret.\n */\nexport const create = mutation({\n  // The validator accepts ONLY couponCode — a client-supplied total/price is\n  // rejected outright, so the price cannot be tampered with.\n  args: { couponCode: v.optional(v.string()) },\n  handler: async (ctx, { couponCode }) => {\n    const user = await requireUser(ctx);\n    await enforceRateLimit(ctx, `order:${user._id}`, 10, 60_000);\n    const cart = await loadCart(ctx, user._id);\n    if (cart.cartItems.length === 0) fail(\"Cart is empty\");\n\n    // Total comes from the server cart's current prices, never from the client.\n    const subtotal = cart.total;",
+        "file": "convex/orders.ts",
+        "lineStart": 91,
+        "lineEnd": 110,
+        "lang": "ts",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -734,6 +886,15 @@
           "shot": "/security/scorecard/12-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "/**\n * Update display name / bio. Only these two fields are writable (no mass\n * assignment); both are stored and rendered as plain text, never HTML.\n */\nexport const update = mutation({\n  // Mass-assignment defence: the validator accepts ONLY displayName and bio.\n  // role / isAdmin / email / creditBalance args are rejected outright, so a\n  // user cannot self-promote or write privileged fields.\n  args: { displayName: v.optional(v.string()), bio: v.optional(v.string()) },\n  handler: async (ctx, { displayName, bio }) => {\n    const user = await requireUser(ctx);\n    await enforceRateLimit(ctx, `profile:${user._id}`, 10, 60_000);",
+        "file": "convex/profile.ts",
+        "lineStart": 27,
+        "lineEnd": 38,
+        "lang": "ts",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -804,6 +965,15 @@
           "shot": "/security/scorecard/13-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "  // Middleware-auth-bypass (CVE-2025-29927) defence: this app runs Next.js 16\n  // (pinned in package.json), which is patched against the x-middleware-subrequest\n  // header bypass. Protected routes are gated here with Clerk's auth.protect() AND\n  // re-checked by each page/handler, so even a skipped proxy cannot expose an\n  // authenticated view.\n  const isProtectedRoute = createRouteMatcher(['/dashboard(.*)', '/monitoring', '/monitoring/siem(.*)'])\n\n  cachedHandler = clerkMiddleware(async (auth, req) => {\n    if (isProtectedRoute(req)) await auth.protect()",
+        "file": "proxy.ts",
+        "lineStart": 34,
+        "lineEnd": 42,
+        "lang": "ts",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -864,6 +1034,15 @@
           "shot": "/security/scorecard/14-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "/**\n * Coupon preview for checkout. The discount is applied to the SERVER cart\n * total; the client never supplies a total. Does not consume the coupon.\n * A mutation so every guess is counted: a bad code is returned, not thrown,\n * because a throw would roll back the rate-limit increment.\n */\nexport const previewCoupon = mutation({\n  args: { code: v.string() },\n  handler: async (ctx, { code }) => {\n    const user = await requireUser(ctx);\n    // Rate-limit coupon guesses per user; checkout (create) consumes the coupon\n    // in one serializable transaction, so a single-use code cannot be raced.\n    await enforceRateLimit(ctx, `coupon:${user._id}`, COUPON_ATTEMPTS, COUPON_WINDOW_MS);\n    const coupon = await usableCoupon(ctx, code);\n    // One uniform error for unknown / expired / used-up codes: no validity oracle.\n    if (!coupon) return { ok: false as const, error: COUPON_ERROR };",
+        "file": "convex/orders.ts",
+        "lineStart": 52,
+        "lineEnd": 67,
+        "lang": "ts",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -924,6 +1103,15 @@
           "shot": "/security/scorecard/15-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "/**\n * Post a review. Requires sign-in; the author is the caller's own display name\n * (or \"anonymous\") chosen server-side, so it cannot be spoofed or used to smuggle a\n * stored payload into another query. Rate limited per user.\n */\nexport const create = mutation({\n  // XSS defence: `content` is accepted as text only (no `author` arg to spoof);\n  // it is stored verbatim and rendered as React text on the page, so markup is\n  // inert. The author is set server-side below, never from the client.\n  args: { productId: v.string(), content: v.string() },\n  handler: async (ctx, { productId, content }) => {\n    const user = await requireUser(ctx);\n    const id = ctx.db.normalizeId(\"products\", productId);\n    if (!id || !(await ctx.db.get(id))) fail(\"Product not found\");\n    const text = content.trim();\n    if (!text) fail(\"Content is required\");\n    if (text.length > MAX_REVIEW_LENGTH) fail(\"Review must be 2000 characters or fewer\");\n    await enforceRateLimit(ctx, `review:${user._id}`, 5, 60_000);\n    // Reviews are public: never fall back to the email address.\n    const author = user.displayName?.trim() || \"anonymous\";",
+        "file": "convex/reviews.ts",
+        "lineStart": 30,
+        "lineEnd": 49,
+        "lang": "ts",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -974,6 +1162,15 @@
           "shot": "/security/scorecard/16-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "              {profile.bio && (\n                <div>\n                  <label className={LABEL_CLASS}>Bio</label>\n                  {/* Self-XSS defence: the stored bio is rendered as a React text\n                      child, so React escapes it — it is never parsed as markup, and\n                      a stored script payload stays inert text, never a raw-HTML sink. */}\n                  <div className={VALUE_CLASS}>{profile.bio}</div>\n                </div>\n              )}",
+        "file": "app/profile/ProfileClient.tsx",
+        "lineStart": 283,
+        "lineEnd": 291,
+        "lang": "tsx",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -1034,6 +1231,15 @@
           "shot": "/security/scorecard/17-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "/**\n * Validates a CSRF token: the header and cookie values must match, and the\n * token's HMAC must verify for this session. A token issued to another session,\n * or minted without CSRF_SECRET, is rejected.\n * @param sentToken - Token received from the client\n * @param storedToken - Token stored in the cookie\n * @param sessionId - Session ID of the request\n * @returns True if the token is valid for this session, false otherwise\n */\nexport function validateCsrfToken(sentToken: string, storedToken: string, sessionId: string): boolean {\n  // Outside the try for the same reason as in generateCsrfToken.\n  const secret = csrfSecret();\n  try {\n    if (!sentToken || !storedToken || !sessionId) return false;\n    const [random, mac, ...rest] = sentToken.split('.');\n    // The fixed-length random part keeps `random + sessionId` unambiguous.\n    if (rest.length > 0 || !mac || !RANDOM_PART.test(random)) return false;\n    const matchesCookie = constantTimeEqual(sentToken, storedToken);\n    const matchesSession = constantTimeEqual(mac, sign(random, sessionId, secret));\n    return matchesCookie && matchesSession;\n  } catch (err: any) {\n    console.error('CSRF validation error:', err.message);\n    return false;\n  }\n}",
+        "file": "packages/secure-vibe-runtime/src/csrf.ts",
+        "lineStart": 78,
+        "lineEnd": 102,
+        "lang": "ts",
+        "note": null
+      },
       "siem": {
         "shown": true,
         "events": [
@@ -1101,6 +1307,15 @@
           "shot": "/security/scorecard/18-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "/**\n * Update display name / bio. Only these two fields are writable (no mass\n * assignment); both are stored and rendered as plain text, never HTML.\n */\nexport const update = mutation({\n  // Mass-assignment defence: the validator accepts ONLY displayName and bio.\n  // role / isAdmin / email / creditBalance args are rejected outright, so a\n  // user cannot self-promote or write privileged fields.\n  args: { displayName: v.optional(v.string()), bio: v.optional(v.string()) },\n  handler: async (ctx, { displayName, bio }) => {\n    const user = await requireUser(ctx);\n    await enforceRateLimit(ctx, `profile:${user._id}`, 10, 60_000);",
+        "file": "convex/profile.ts",
+        "lineStart": 27,
+        "lineEnd": 38,
+        "lang": "ts",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -1161,6 +1376,15 @@
           "shot": "/security/scorecard/19-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "// SQL-injection defence: there is no SQL. `status` is an enum validator, so a\n// UNION/`'` payload is rejected by the validator; results are the caller's own\n// orders, fetched by a typed index, never an interpolated query string.\n/** The caller's orders, optionally filtered by an enum-validated status. */\nexport const listMine = query({\n  args: { status: v.optional(orderStatusValidator) },\n  handler: async (ctx, { status }) => {\n    const user = await requireUserQuery(ctx);\n    const rows = await ctx.db\n      .query(\"orders\")\n      .withIndex(\"byUser\", (q) => q.eq(\"userId\", user._id))\n      .take(500);",
+        "file": "convex/orders.ts",
+        "lineStart": 230,
+        "lineEnd": 241,
+        "lang": "ts",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -1221,6 +1445,15 @@
           "shot": "/security/scorecard/20-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "/**\n * Product search (replaces the raw-SQL LIKE query). The term is only ever\n * compared as data; it is length-limited and matched case-insensitively\n * against name and description, sorted by name, max 50 results.\n */\n// @public-endpoint: anonymous search; read-only, term capped at 100 chars, max 50 public results.\nexport const search = query({\n  args: { q: v.string() },\n  handler: async (ctx, { q }) => {\n    const term = q.trim().slice(0, 100).toLowerCase();\n    if (!term) return { products: [] };\n    const rows = await ctx.db.query(\"products\").withIndex(\"bySortOrder\").take(500);\n    // SQLi defence: the term is matched as a plain substring of product fields,\n    // never interpolated into a query string — there is no SQL to inject into.\n    const hits = rows\n      .filter(\n        (p) =>\n          p.name.toLowerCase().includes(term) ||\n          (p.description ?? \"\").toLowerCase().includes(term),\n      )",
+        "file": "convex/products.ts",
+        "lineStart": 30,
+        "lineEnd": 49,
+        "lang": "ts",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -1281,6 +1514,15 @@
           "shot": "/security/scorecard/21-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "/** Admin analytics: totals, top 10 IPs, latest 100 visits (optional IP filter). */\nexport const adminStats = query({\n  args: { ip: v.optional(v.string()) },\n  handler: async (ctx, { ip }) => {\n    // XFF-SQL-injection defence: admin-only, and the IP filter is a plain\n    // Array.includes() over typed Convex documents — Convex has no SQL, so the\n    // stored value is never concatenated into a query. The stored IP itself is\n    // the platform-derived address from /api/tracking, never a client\n    // X-Forwarded-For header, so a header payload is inert data either way.\n    await requireAdminQuery(ctx);\n    const rows = await ctx.db.query(\"visitorLogs\").withIndex(\"byCreatedAt\").order(\"desc\").take(MAX_SCAN);\n    const counts = new Map<string, number>();\n    for (const r of rows) counts.set(r.ip, (counts.get(r.ip) ?? 0) + 1);\n    const topIps = [...counts.entries()]\n      .sort((a, b) => b[1] - a[1])\n      .slice(0, 10)\n      .map(([address, count]) => ({ ip: address, count }));\n    const filter = ip?.trim().slice(0, 64);\n    const visits = (filter ? rows.filter((r) => r.ip.includes(filter)) : rows).slice(0, 100).map((r) => ({\n      id: r._id as string,\n      ip: r.ip,\n      userAgent: r.userAgent ?? null,\n      path: r.path,\n      createdAt: new Date(r.createdAt).toISOString(),\n    }));\n    return { stats: { totalVisits: rows.length, uniqueVisitors: counts.size }, topIps, visits };\n  },\n});",
+        "file": "convex/analytics.ts",
+        "lineStart": 32,
+        "lineEnd": 59,
+        "lang": "ts",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -1351,6 +1593,15 @@
           "shot": "/security/scorecard/22-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "/** Admin review list with an optional exact-match author filter. */\nexport const adminList = query({\n  args: { author: v.optional(v.string()) },\n  handler: async (ctx, { author }) => {\n    // Access-control + 2nd-order-SQLi defence: admin-only, and the stored author\n    // is compared by EXACT match over data (no SQL), so a stored payload is never\n    // concatenated into a query.\n    await requireAdminQuery(ctx);\n    // Newest first by the review's own timestamp, as in the reference store.\n    const all = (await ctx.db.query(\"reviews\").order(\"desc\").take(1000)).sort((a, b) => b.createdAt - a.createdAt);\n    const authors = [...new Set(all.map((r) => r.author))].sort();\n    const filtered = author ? all.filter((r) => r.author === author) : all;",
+        "file": "convex/reviews.ts",
+        "lineStart": 63,
+        "lineEnd": 74,
+        "lang": "ts",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -1421,6 +1672,15 @@
           "shot": "/security/scorecard/23-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "// Malicious-upload defence: an upload is accepted only if its MAGIC BYTES are a\n// real raster image (JPEG/PNG/GIF/WebP), not by the client-declared MIME type.\n// SVG is deliberately not in the allow-list, so a scripted SVG is rejected\n// (setImage is admin-only and deletes the stored blob before failing).\n/** Identify an image by its magic bytes. SVG is deliberately not accepted. */\nfunction sniffImageType(b: Uint8Array): string | null {\n  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return \"image/jpeg\";\n  if (\n    b.length >= 8 &&\n    [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((x, i) => b[i] === x)\n  )\n    return \"image/png\";\n  if (b.length >= 6) {\n    const sig = String.fromCharCode(...b.slice(0, 6));\n    if (sig === \"GIF87a\" || sig === \"GIF89a\") return \"image/gif\";\n  }\n  if (\n    b.length >= 12 &&\n    String.fromCharCode(...b.slice(0, 4)) === \"RIFF\" &&\n    String.fromCharCode(...b.slice(8, 12)) === \"WEBP\"\n  )\n    return \"image/webp\";\n  return null;\n}",
+        "file": "convex/products.ts",
+        "lineStart": 80,
+        "lineEnd": 103,
+        "lang": "ts",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -1491,6 +1751,15 @@
           "shot": "/security/scorecard/24-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "/**\n * Minimal, non-resolving parser for the flat supplier order document:\n *   <?xml ...?><order><supplierId/><orderId/><total/><notes/></order>\n * Any DTD, entity declaration, processing instruction other than the XML\n * declaration, CDATA or unknown structure is rejected, so external entities\n * (XXE) and entity expansion cannot happen.\n */\nfunction parseSupplierOrder(xml: string) {\n  if (xml.length > MAX_XML_BYTES) fail(\"XML document is too large.\");\n  if (/<!/.test(xml)) fail(\"Failed to parse XML: DTDs, entities and CDATA are not allowed.\");\n  const body = xml.replace(/^﻿?\\s*<\\?xml[^?]*\\?>/, \"\").trim();\n  if (/<\\?/.test(body)) fail(\"Failed to parse XML: processing instructions are not allowed.\");\n  const root = /^<order>([\\s\\S]*)<\\/order>$/.exec(body);\n  if (!root) fail(\"Invalid XML structure. Expected root element <order>.\");\n  const fields: Record<string, string> = {};\n  const re = /\\s*<([A-Za-z]+)>([^<]*)<\\/\\1>\\s*/y;\n  let m: RegExpExecArray | null;\n  let consumed = 0;\n  while ((m = re.exec(root[1])) !== null) {\n    if (![\"supplierId\", \"orderId\", \"total\", \"notes\"].includes(m[1]) || m[1] in fields)\n      fail(\"Invalid XML structure. Unexpected element.\");\n    fields[m[1]] = decodeText(m[2]).trim();\n    consumed = re.lastIndex;\n  }\n  if (root[1].slice(consumed).trim() !== \"\") fail(\"Failed to parse XML: unexpected content.\");\n  return fields;\n}",
+        "file": "convex/suppliers.ts",
+        "lineStart": 19,
+        "lineEnd": 45,
+        "lang": "ts",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -1551,6 +1820,15 @@
           "shot": "/security/scorecard/25-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "// Weak-JWT-secret defence: Convex verifies Clerk-issued session JWTs against the\n// issuer's published RS256 public keys (asymmetric) — there is NO shared or\n// symmetric signing secret anywhere in the app to leak, guess or brute-force.\n// The issuer domain comes from the environment, never hardcoded.\nconst issuer =\n  process.env.CLERK_JWT_ISSUER_DOMAIN ??\n  process.env.NEXT_PUBLIC_CLERK_FRONTEND_API_URL;\n\nif (!issuer) {\n  console.warn(\n    \"[auth.config] Missing CLERK_JWT_ISSUER_DOMAIN / NEXT_PUBLIC_CLERK_FRONTEND_API_URL — no auth providers configured\"\n  );\n}\n\nexport default {\n  providers: issuer\n    ? [\n        {\n          domain: issuer,\n          applicationID: \"convex\",\n        },\n      ]\n    : [],\n};",
+        "file": "convex/auth.config.ts",
+        "lineStart": 18,
+        "lineEnd": 41,
+        "lang": "ts",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -1611,6 +1889,15 @@
           "shot": "/security/scorecard/26-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "// Brute-force defence: routes that need throttling (e.g. the login/token\n// endpoints) are wrapped with withRateLimit. Each request resolves a trusted\n// client IP and consumes one point from that IP's bucket; over the limit returns\n// 429 before the handler runs, and an unresolvable IP fails closed (refused)\n// rather than collapsing every caller into one shared bucket.\nexport function withRateLimit(\n  handler: (request: NextRequest) => Promise<NextResponse>,\n  opts?: RateLimitOptions\n) {\n  const { limiter, points, duration } = resolveLimiter(opts);\n  const perWindow = duration === 60 ? 'minute' : `${duration} seconds`;\n  return async (request: NextRequest) => {\n    // Resolve once, outside the try, so the catch block reports the same key\n    // that was actually consumed rather than recomputing it.\n    const ip = clientIp(request);\n\n    if (!ip) {\n      // Fail closed. Previously an unresolvable IP collapsed to the literal\n      // string 'unknown', putting every such caller in ONE shared bucket — so a\n      // single abuser could exhaust the limit for all of them. Refusing is the\n      // safer failure, and on Vercel this branch should be unreachable.\n      console.warn('Rate limit: could not resolve a trusted client IP; refusing request');\n      return NextResponse.json(\n        { error: 'Too many requests, please try again later' },\n        { status: 429 }\n      );\n    }\n\n    try {\n      // Consume a point for this IP address\n      await limiter.consume(ip);\n\n      // Rate limit not exceeded, proceed with the original handler\n      return await handler(request);",
+        "file": "packages/secure-vibe-runtime/src/withRateLimit.ts",
+        "lineStart": 165,
+        "lineEnd": 198,
+        "lang": "ts",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -1681,6 +1968,15 @@
           "shot": "/security/scorecard/27-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": false,
+        "code": null,
+        "file": "docs/parity/DEVIATIONS.md",
+        "lineStart": null,
+        "lineEnd": null,
+        "lang": "text",
+        "note": "Feature removed: OopsSec's reusable support-access login token was not ported, so there is no shareable session token to fixate or steal. See docs/parity/DEVIATIONS.md."
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -1731,6 +2027,15 @@
           "shot": "/security/scorecard/28-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "/**\n * Password reset request via Clerk's `reset_password_email_code` flow. Clerk\n * generates a single-use random code, emails it and enforces its expiry; the\n * app never builds or stores a reset token. The confirmation is identical\n * whether or not the account exists (no enumeration, no timestamp echo).\n */\nexport default function ForgotPasswordForm() {\n  const { isLoaded, signIn } = useSignIn();\n  const [email, setEmail] = useState(\"\");\n  const [isLoading, setIsLoading] = useState(false);\n  const [submitted, setSubmitted] = useState(false);\n\n  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {\n    e.preventDefault();\n    if (!isLoaded || !signIn) return;\n    setIsLoading(true);\n\n    try {\n      await signIn.create({ strategy: \"reset_password_email_code\", identifier: email });\n    } catch {\n      // Deliberately ignored: unknown and known emails get the same response.\n    } finally {\n      setIsLoading(false);\n      setSubmitted(true);\n    }\n  };",
+        "file": "app/login/forgot-password/ForgotPasswordForm.tsx",
+        "lineStart": 12,
+        "lineEnd": 37,
+        "lang": "tsx",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -1791,6 +2096,15 @@
           "shot": "/security/scorecard/29-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "/**\n * Submit a support request. The ticket is persisted; an optional screenshot\n * URL is validated as an http(s) URL and stored as text only. The server never\n * fetches it, so there is no SSRF surface, and the UI renders it as text.\n */\nexport const submit = mutation({\n  args: {\n    email: v.string(),\n    title: v.string(),\n    description: v.string(),\n    screenshotUrl: v.optional(v.string()),\n  },\n  handler: async (ctx, args) => {\n    const user = await getCurrentUser(ctx);\n    const email = args.email.trim();\n    const title = args.title.trim();\n    const description = args.description.trim();\n    if (!EMAIL_RE.test(email) || email.length > 254) fail(\"A valid email is required\");\n    if (!title || title.length > 200) fail(\"Title is required (max 200 characters)\");\n    if (!description || description.length > 5000)\n      fail(\"Description is required (max 5000 characters)\");\n    let screenshotUrl: string | undefined;\n    if (args.screenshotUrl && args.screenshotUrl.trim()) {\n      const raw = args.screenshotUrl.trim();\n      let parsed: URL;\n      try {\n        parsed = new URL(raw);\n      } catch {\n        fail(\"Screenshot URL must be a valid http(s) URL\");\n      }\n      if ((parsed.protocol !== \"https:\" && parsed.protocol !== \"http:\") || raw.length > 2048)\n        fail(\"Screenshot URL must be a valid http(s) URL\");\n      screenshotUrl = raw;\n    }",
+        "file": "convex/support.ts",
+        "lineStart": 9,
+        "lineEnd": 42,
+        "lang": "ts",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -1851,6 +2165,15 @@
           "shot": "/security/scorecard/30-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "    // Weak-password-hash defence: the users table stores NO password and NO\n    // password hash. Authentication is delegated entirely to Clerk, so there is\n    // no MD5 (or any) credential digest in this database to leak or crack —\n    // only Clerk identifiers and server-owned profile fields live here.\n    users: defineTable({\n      name: v.string(),\n      // this the Clerk ID, stored in the subject JWT field\n      externalId: v.string(),\n      // Primary email from Clerk\n      email: v.optional(v.string()),\n      // Whether Clerk has verified that primary email. Optional so rows written\n      // before this field existed stay valid; see isAdminUser in users.ts.\n      emailVerified: v.optional(v.boolean()),\n      // Clerk's updated_at of the last webhook snapshot applied, so an older\n      // snapshot delivered late cannot overwrite newer state.\n      clerkUpdatedAt: v.optional(v.number()),\n      // RealSec store profile. Server-owned: creditBalance is only changed by\n      // gift-card redemption; displayName/bio are the only user-editable fields.\n      displayName: v.optional(v.string()),\n      bio: v.optional(v.string()),\n      creditBalance: v.optional(v.number()),\n      address: v.optional(addressValidator),\n    })\n      .index(\"byExternalId\", [\"externalId\"])\n      .index(\"byEmail\", [\"email\"]),",
+        "file": "convex/schema.ts",
+        "lineStart": 24,
+        "lineEnd": 48,
+        "lang": "ts",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -1911,6 +2234,15 @@
           "shot": "/security/scorecard/31-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "/**\n * XXXX-XXXX-XXXX from a CSPRNG. 32 is a power of two, so `byte & 31` is\n * unbiased. Runs in an action, where crypto.getRandomValues is real entropy\n * (never seeded from time like the OopsSec LCG).\n */\nfunction generateCode(): string {\n  const bytes = new Uint8Array(12);\n  crypto.getRandomValues(bytes);\n  const chars = Array.from(bytes, (b) => CODE_ALPHABET[b & 31]);\n  return `${chars.slice(0, 4).join(\"\")}-${chars.slice(4, 8).join(\"\")}-${chars.slice(8).join(\"\")}`;\n}",
+        "file": "convex/giftCards.ts",
+        "lineStart": 11,
+        "lineEnd": 21,
+        "lang": "ts",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -1971,6 +2303,15 @@
           "shot": "/security/scorecard/32-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": true,
+        "code": "// Padding-oracle defence: the token is looked up by the SHA-256 of a 256-bit\n// random value, and EVERY failure path (bad shape, unknown hash, expired)\n// returns the same `null` — no distinguishable error to oracle against.\n/** Resolve a share token. Any failure is the same `null` (uniform 404). */\n// @public-endpoint: share links are for people without an account; the 256-bit random token is the credential (hash lookup, expiry, uniform null), and the view omits email and street address.\nexport const getShared = query({\n  args: { token: v.string() },\n  handler: async (ctx, { token }) => {\n    if (!/^[0-9a-f]{64}$/.test(token)) return null;\n    const tokenHash = await sha256Hex(token);\n    const share = await ctx.db\n      .query(\"orderShares\")\n      .withIndex(\"byTokenHash\", (q) => q.eq(\"tokenHash\", tokenHash))\n      .unique();\n    if (!share || share.expiresAt < Date.now()) return null;",
+        "file": "convex/orders.ts",
+        "lineStart": 333,
+        "lineEnd": 347,
+        "lang": "ts",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -2041,6 +2382,15 @@
           "shot": "/security/scorecard/33-rs-attack.jpg"
         }
       ],
+      "controlSnippet": {
+        "shown": false,
+        "code": null,
+        "file": "docs/parity/DEVIATIONS.md",
+        "lineStart": null,
+        "lineEnd": null,
+        "lang": "text",
+        "note": "Feature removed: the exploitable partner JWT API and its verifier were not ported — the partners page is marketing copy only, so there is no RS256→HS256 algorithm-confusion surface. See docs/parity/DEVIATIONS.md."
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -2073,6 +2423,15 @@
       "test": "scripts/attacks/34-prompt-injection-ai-assistant.test.mjs",
       "writeup": "https://koadt.github.io/oss-oopssec-store/posts/prompt-injection-ai-assistant",
       "cells": [],
+      "controlSnippet": {
+        "shown": true,
+        "code": "    // Prompt-injection defence: the user message is matched against\n    // BLOCKED_PATTERNS (jailbreak / system-prompt-exfiltration phrases) before it\n    // ever reaches the model. A match returns a fixed canned reply and the model\n    // is never called with the hostile input.\n    if (BLOCKED_PATTERNS.some((pattern) => pattern.test(message))) {\n      // A prompt-injection attempt the guard rejected: record it on the admin\n      // security dashboard so blocked attack attempts surface there. The write\n      // is key-gated (SECURITY_LOG_KEY, server-only) and the message excerpt is\n      // capped + PII-sanitized by the mutation. Fire-and-forget so the canned\n      // reply is never delayed, and a logging failure never blocks the reply.\n      logSecurityEventFromServer({\n        eventType: \"prompt_injection_attempt\",\n        severity: \"high\",\n        metadata: {\n          endpoint: request.nextUrl.pathname,\n          ipAddress: clientIp(request) ?? \"unknown\",\n          errorMessage: \"Blocked prompt-injection pattern in chat message\",\n          requestPayload: message.slice(0, 500),\n        },\n      });\n      return NextResponse.json({ response: BLOCKED_REPLY });\n    }",
+        "file": "app/api/ai-assistant/route.ts",
+        "lineStart": 104,
+        "lineEnd": 125,
+        "lang": "ts",
+        "note": null
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -2101,6 +2460,15 @@
       "test": "scripts/attacks/35-mcp-malicious-server.test.mjs",
       "writeup": "https://koadt.github.io/oss-oopssec-store/posts/mcp-malicious-server",
       "cells": [],
+      "controlSnippet": {
+        "shown": false,
+        "code": null,
+        "file": "docs/parity/DEVIATIONS.md",
+        "lineStart": null,
+        "lineEnd": null,
+        "lang": "text",
+        "note": "No application code: RealSec ships no MCP server surface (/api/mcp and .mcp.json were not ported), so there is no code path a malicious MCP server could reach. See docs/parity/DEVIATIONS.md."
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -2129,6 +2497,15 @@
       "test": "scripts/attacks/36-npm-supply-chain-typosquat.test.mjs",
       "writeup": "https://koadt.github.io/oss-oopssec-store/posts/supply-chain-poisoned-rules-chain",
       "cells": [],
+      "controlSnippet": {
+        "shown": true,
+        "code": "min-release-age=7\nmin-release-age-exclude[]=secure-vibe-runtime",
+        "file": ".npmrc",
+        "lineStart": 14,
+        "lineEnd": 17,
+        "lang": "ini",
+        "note": "npm supply-chain (typosquat) defence: a cooldown blocks installing newly-published versions until they have aged, so a freshly-published malicious release cannot be pulled in immediately."
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -2157,6 +2534,15 @@
       "test": "scripts/attacks/37-ai-rules-file-backdoor.test.mjs",
       "writeup": "https://koadt.github.io/oss-oopssec-store/posts/supply-chain-poisoned-rules-chain",
       "cells": [],
+      "controlSnippet": {
+        "shown": true,
+        "code": "- Never commit secrets or API keys",
+        "file": "CLAUDE.md",
+        "lineStart": 86,
+        "lineEnd": 86,
+        "lang": "md",
+        "note": "AI rules-file backdoor: the committed rules file (CLAUDE.md) carries only plain, benign directives like this one — no hidden or obfuscated instructions that could steer an agent into an unsafe action."
+      },
       "siem": {
         "shown": false,
         "events": [],
@@ -2185,6 +2571,15 @@
       "test": "scripts/attacks/38-react2shell.test.mjs",
       "writeup": "https://koadt.github.io/oss-oopssec-store/posts/react2shell-cve-2025-55182",
       "cells": [],
+      "controlSnippet": {
+        "shown": true,
+        "code": "    \"next\": \"^16.4.6\",\n    \"react\": \"^19.2.8\",\n    \"react-dom\": \"^19.2.8\",",
+        "file": "package.json",
+        "lineStart": 69,
+        "lineEnd": 76,
+        "lang": "json",
+        "note": "React2Shell (CVE-2025-55182) is fixed purely by dependency versions: these pins are well above the patched releases."
+      },
       "siem": {
         "shown": false,
         "events": [],

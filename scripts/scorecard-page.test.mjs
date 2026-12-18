@@ -362,3 +362,99 @@ test("the capture script redacts (curl + output) and fails closed before writing
   // curl is generated from the request's own data, not hand-written.
   for (const fn of ["curlOss", "curlConvex", "curlRs"]) assert.ok(src.includes(fn), `builds curl via ${fn}`);
 });
+
+// --- Control source snippets --------------------------------------------------
+
+const SNIPPET_BAD = [
+  [/OSS\{/, "OSS{ flag"],
+  [/\bsk-[a-z]/i, "secret key (sk-)"],
+  [/\bsk_(?:live|test)_/i, "Stripe-style secret key"],
+  [/\bhf_[A-Za-z0-9]/, "hf_ token"],
+  [/eyJ[A-Za-z0-9._-]{10,}/, "JWT"],
+  [/\b[a-f0-9]{32,}\b/, "long hash/secret"],
+  [/\b\d{1,3}(?:\.\d{1,3}){3}\b/, "IP address"],
+  [/(?:secret|password|token|api[_-]?key)\s*[:=]\s*["'][^"']{6,}["']/i, "inline secret value"],
+  [/\/Users\/[A-Za-z0-9]/, "local path"],
+];
+
+test("every row carries a controlSnippet with the required shape; none left pending", () => {
+  for (const c of data.challenges) {
+    const s = c.controlSnippet;
+    assert.ok(s && typeof s.shown === "boolean", `#${c.n} missing controlSnippet.shown`);
+    assert.ok(typeof s.lang === "string" && s.lang.length > 0, `#${c.n} controlSnippet.lang missing`);
+    assert.notEqual(s.note, "Control snippet pending.", `#${c.n} controlSnippet still pending — map it in the generator`);
+    if (s.shown) {
+      assert.ok(typeof s.code === "string" && s.code.trim().length > 0, `#${c.n} shown snippet has empty code`);
+      assert.ok(typeof s.file === "string" && s.file.length > 0, `#${c.n} shown snippet missing file`);
+      assert.ok(Number.isInteger(s.lineStart) && Number.isInteger(s.lineEnd) && s.lineStart <= s.lineEnd, `#${c.n} bad line range`);
+    } else {
+      // Not shown → must explain why (feature removed / framework-handled / config), never blank.
+      assert.ok(typeof s.note === "string" && s.note.length > 15, `#${c.n} unshown snippet needs an explanatory note`);
+    }
+  }
+});
+
+test("every referenced snippet file exists and the shown code is present in it (no drift, never empty)", () => {
+  for (const c of data.challenges) {
+    const s = c.controlSnippet;
+    if (!s.file) continue; // genuinely no code and no reference
+    const abs = path.join(ROOT, s.file);
+    assert.ok(fs.existsSync(abs), `#${c.n} controlSnippet.file ${s.file} does not exist`);
+    if (!s.shown) continue;
+    const fileText = fs.readFileSync(abs, "utf8");
+    // Drift guard: every non-empty line of the published snippet must still be present
+    // verbatim in the referenced source file. Fails if the source changed or the data is stale.
+    for (const line of s.code.split("\n")) {
+      const t = line.trim();
+      if (!t) continue;
+      assert.ok(fileText.includes(line), `#${c.n} snippet line drifted from ${s.file}: ${t.slice(0, 70)}`);
+    }
+  }
+});
+
+test("region-based snippets have matching scorecard:start/end markers around non-empty content", () => {
+  // For every annotated file, each scorecard:start has a later scorecard:end with lines between.
+  for (const rel of data.coverage.annotatedFiles) {
+    const lines = fs.readFileSync(path.join(ROOT, rel), "utf8").split("\n");
+    const starts = lines.map((l, i) => [l, i]).filter(([l]) => /scorecard:start\s+\S/.test(l));
+    assert.ok(starts.length > 0, `${rel} is listed as annotated but has no scorecard:start marker`);
+    for (const [l, i] of starts) {
+      const slug = l.match(/scorecard:start\s+(\S+)/)[1];
+      const e = lines.findIndex((x, j) => j > i && new RegExp(`scorecard:end\\s+${slug}\\b`).test(x));
+      assert.ok(e > i, `${rel}: region "${slug}" has no matching scorecard:end`);
+      const body = lines.slice(i + 1, e).filter((x) => !/scorecard:(start|end)\s/.test(x)).join("\n").trim();
+      assert.ok(body.length > 0, `${rel}: region "${slug}" is empty`);
+    }
+  }
+});
+
+test("no OSS{ / key / token / IP / secret / local path / non-demo email in any control snippet", () => {
+  for (const c of data.challenges) {
+    const code = c.controlSnippet.code;
+    if (!code) continue;
+    for (const [re, name] of SNIPPET_BAD) assert.ok(!re.test(code), `#${c.n}: ${name} leaked into control snippet`);
+    const emails = code.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) || [];
+    for (const e of emails) assert.ok(/@example\.com$/i.test(e), `#${c.n}: non-demo email in control snippet: ${e}`);
+  }
+});
+
+test("snippet coverage counts are consistent and the annotated files list is accurate", () => {
+  const cov = data.coverage;
+  const shown = data.challenges.filter((c) => c.controlSnippet.shown);
+  assert.equal(cov.snippetShown, shown.length, "coverage.snippetShown drift");
+  assert.ok(cov.snippetShown >= 14, "expected the mapped rows to show source");
+  assert.ok(Array.isArray(cov.annotatedFiles) && cov.annotatedFiles.length > 0, "coverage.annotatedFiles missing");
+  for (const rel of cov.annotatedFiles) {
+    const txt = fs.readFileSync(path.join(ROOT, rel), "utf8");
+    assert.ok(/scorecard:start\s+\S/.test(txt), `${rel} listed as annotated but carries no scorecard marker`);
+  }
+  assert.ok(Array.isArray(cov.snippetFiles), "coverage.snippetFiles missing");
+});
+
+test("the page renders the Control source panel as an escaped code block, no raw HTML", () => {
+  assert.ok(pageSrc.includes("Control source"), "page renders the Control source heading");
+  assert.ok(/snippet\.shown/.test(pageSrc), "page branches on snippet.shown");
+  assert.ok(/\{snippet\.code\}/.test(pageSrc), "page renders snippet.code as a text child");
+  assert.ok(/<pre/.test(pageSrc) && /<code>/.test(pageSrc), "page renders the snippet in a pre/code block");
+  assert.ok(!pageSrc.includes("dangerouslySetInnerHTML"), "no raw HTML sink");
+});

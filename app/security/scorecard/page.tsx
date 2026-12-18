@@ -118,6 +118,15 @@ type Siem = {
   correlation?: string | null;
   gap: { reason: string; recommendation: string; worth: boolean } | null;
 };
+type Snippet = {
+  shown: boolean;
+  code: string | null;
+  file: string | null;
+  lineStart: number | null;
+  lineEnd: number | null;
+  lang: string;
+  note: string | null;
+};
 
 function Field({ label, value, valueClass }: { label: string; value: string; valueClass?: string }) {
   return (
@@ -125,6 +134,38 @@ function Field({ label, value, valueClass }: { label: string; value: string; val
       <span className="text-slate-500">{label}: </span>
       <span className={valueClass}>{value}</span>
     </span>
+  );
+}
+
+/**
+ * "Control source" — the exact RealSec code that enforces this row's control,
+ * extracted from the committed source at BUILD TIME by named region markers
+ * (`// scorecard:start/end <slug>`) or matching config lines, so the page can
+ * never drift from the real code. Rendered as escaped text in a code block (no
+ * raw-HTML sink, no runtime highlighting script, CSP unchanged). The
+ * build fails closed if a referenced region is missing/empty or if a snippet
+ * carries a secret, key, token, flag, IP, local path or non-demo email.
+ * Feature-removed rows show no code and point at docs/parity/DEVIATIONS.md.
+ */
+function ControlSnippet({ snippet }: { snippet: Snippet }) {
+  const loc =
+    snippet.file && snippet.lineStart && snippet.lineEnd
+      ? `${snippet.file}:${snippet.lineStart}–${snippet.lineEnd}`
+      : snippet.file || null;
+  return (
+    <div className="rounded border border-emerald-500/20 bg-emerald-500/[0.04] p-3">
+      <div className="mb-1.5 flex flex-wrap items-center gap-2">
+        <span className="text-[11px] font-semibold text-emerald-300">Control source</span>
+        {loc ? <code className="text-[10px] break-all text-slate-400">{loc}</code> : null}
+      </div>
+      {snippet.shown && snippet.code ? (
+        <pre className="overflow-x-auto rounded border border-slate-700/60 bg-[#0b1020] p-2 text-[11px] leading-relaxed text-slate-200">
+          <code>{snippet.code}</code>
+        </pre>
+      ) : (
+        <p className="text-[11px] leading-snug break-words text-slate-400">{snippet.note}</p>
+      )}
+    </div>
   );
 }
 
@@ -209,6 +250,7 @@ function SiemSection({ siem, n }: { siem: Siem; n: number }) {
 function Row({ c }: { c: Challenge }) {
   const matrix = hasCells(c);
   const siem = (c as { siem?: Siem }).siem;
+  const snippet = (c as { controlSnippet?: Snippet }).controlSnippet;
   return (
     <details className="group border-b border-slate-800/70">
       <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-2 px-2 py-3 hover:bg-slate-800/30">
@@ -281,6 +323,8 @@ function Row({ c }: { c: Challenge }) {
           </a>
         </div>
 
+        {snippet ? <ControlSnippet snippet={snippet} /> : null}
+
         {siem ? <SiemSection siem={siem} n={c.n} /> : null}
       </div>
     </details>
@@ -311,9 +355,11 @@ export default function SecurityScorecardPage() {
             <span className="text-red-300">OopsSec</span> cells run against a local, localhost-only copy of the
             vulnerable app that is never deployed; the <span className="text-emerald-300">RealSec</span> cells are
             signed in as the seeded dev demo accounts and hit the real Convex HTTP API or routes. Expand any row for the
-            exact curl command, response and screenshot of every cell, plus a{" "}
-            <span className="text-indigo-300">Verified by — RealSec SIEM</span> panel at the bottom showing the security
-            event RealSec recorded for that attack (or, honestly, that none was recorded and why).
+            exact curl command, response and screenshot of every cell, the{" "}
+            <span className="text-emerald-300">Control source</span> — the real RealSec code that enforces the control,
+            extracted from source at build time — and a{" "}
+            <span className="text-indigo-300">Verified by — RealSec SIEM</span> panel showing the security event RealSec
+            recorded for that attack (or, honestly, that none was recorded and why).
           </p>
           <p className="mt-3 max-w-3xl text-xs leading-relaxed text-slate-500">{note}</p>
 

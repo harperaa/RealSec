@@ -328,6 +328,164 @@ function buildSiem(n, row) {
   return { shown: false, events: [], shot: null, oss, note: gap.reason, gap };
 }
 
+// ------------------------------------------------------- control code snippet
+// Each row shows the ACTUAL RealSec code that enforces its control, extracted at
+// BUILD TIME from the source by named region markers so the page can never drift
+// from the code. A region is the lines between `// scorecard:start <slug>` and
+// `// scorecard:end <slug>` (the marker lines themselves are stripped). Config
+// rows extract matching lines by pattern; feature-removed rows show no code and
+// point at docs/parity/DEVIATIONS.md.
+
+const LANG_BY_EXT = { ".ts": "ts", ".tsx": "tsx", ".js": "js", ".mjs": "js", ".json": "json", ".md": "md", ".npmrc": "ini" };
+function langFor(rel) {
+  const base = path.basename(rel);
+  if (base === ".npmrc") return "ini";
+  return LANG_BY_EXT[path.extname(rel)] || "text";
+}
+
+// Fail closed: a snippet is committed source, so it must carry NO secret value,
+// token, key, OSS{ flag, IP, non-demo email or internal host. We do NOT transform
+// the code (it must stay faithful) — we reject the build if anything slips in.
+function validateSnippet(code, where) {
+  const bad = [
+    [/OSS\{/, "OSS{ flag"],
+    [/\bsk-[a-z]/i, "secret key (sk-)"],
+    [/\bsk_(?:live|test)_/i, "Stripe-style secret key"],
+    [/\bhf_[A-Za-z0-9]/, "HF token"],
+    [/eyJ[A-Za-z0-9._-]{10,}/, "JWT"],
+    [/\b[a-f0-9]{32,}\b/, "long hash/secret"],
+    [/\b\d{1,3}(?:\.\d{1,3}){3}\b/, "IP address"],
+    [/(?:secret|password|token|api[_-]?key)\s*[:=]\s*["'][^"']{6,}["']/i, "inline secret value"],
+    [/\/Users\/[A-Za-z0-9]/, "local path"],
+  ];
+  for (const [re, name] of bad) {
+    if (re.test(code)) throw new Error(`control snippet ${where}: refusing to publish — ${name} present`);
+  }
+  const emails = code.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) || [];
+  for (const e of emails) if (!/@example\.com$/i.test(e)) throw new Error(`control snippet ${where}: non-demo email ${e}`);
+}
+
+function extractRegion(rel, slug) {
+  const abs = path.join(ROOT, rel);
+  if (!fs.existsSync(abs)) throw new Error(`control snippet: file ${rel} does not exist`);
+  const lines = fs.readFileSync(abs, "utf8").split("\n");
+  const startRe = new RegExp(`scorecard:start\\s+${slug}\\b`);
+  const endRe = new RegExp(`scorecard:end\\s+${slug}\\b`);
+  const s = lines.findIndex((l) => startRe.test(l));
+  const e = lines.findIndex((l) => endRe.test(l));
+  if (s === -1 || e === -1 || e <= s)
+    throw new Error(`control snippet: region "${slug}" not found (or empty) in ${rel} — check the scorecard:start/end markers`);
+  const body = lines.slice(s + 1, e).filter((l) => !/scorecard:(start|end)\s/.test(l));
+  const code = body.join("\n").replace(/\s+$/, "");
+  if (!code.trim()) throw new Error(`control snippet: region "${slug}" in ${rel} is empty`);
+  validateSnippet(code, `${rel}#${slug}`);
+  return { shown: true, code, file: rel, lineStart: s + 2, lineEnd: e, lang: langFor(rel), note: null };
+}
+
+function extractLines(rel, pattern, note) {
+  const abs = path.join(ROOT, rel);
+  if (!fs.existsSync(abs)) throw new Error(`control snippet: file ${rel} does not exist`);
+  const all = fs.readFileSync(abs, "utf8").split("\n");
+  const picked = [];
+  let first = null;
+  let last = null;
+  all.forEach((l, i) => {
+    if (pattern.test(l)) {
+      picked.push(l.replace(/\s+$/, ""));
+      if (first === null) first = i + 1;
+      last = i + 1;
+    }
+  });
+  if (!picked.length) throw new Error(`control snippet: pattern ${pattern} matched nothing in ${rel}`);
+  const code = picked.join("\n");
+  validateSnippet(code, `${rel}#pattern`);
+  return { shown: true, code, file: rel, lineStart: first, lineEnd: last, lang: langFor(rel), note: note || null };
+}
+
+// What enforces each row, extracted from source at build time. `slug` → a marked
+// region; `pattern` → matching config lines; `removed` → no code (feature removed).
+const SNIPPET = {
+  1: { file: "packages/secure-vibe-runtime/src/secrets.ts", slug: "secrets-serverload" },
+  2: { file: "convex/profile.ts", slug: "profile-export" },
+  3: { file: "packages/secure-vibe-runtime/src/convex/securityLogger.ts", slug: "securitylog-redact" },
+  4: {
+    removed:
+      "No application code: exposing a repository's .git directory is a web-server / deployment concern, not an app-level control. The vulnerable path was not ported. See docs/parity/DEVIATIONS.md.",
+  },
+  5: {
+    removed:
+      "No application code: RealSec serves no MCP config — /.mcp.json and /api/mcp were not ported, so there is nothing to expose. See docs/parity/DEVIATIONS.md.",
+  },
+  6: { file: "convex/orders.ts", slug: "orders-ownership" },
+  7: { file: "app/login/authShared.ts", slug: "safe-redirect" },
+  8: { file: "convex/wishlists.ts", slug: "wishlists-get" },
+  9: { file: "convex/stream.ts", slug: "stream-update" },
+  10: { file: "app/api/admin/documents/invoice/route.ts", slug: "documents-invoice" },
+  11: { file: "convex/orders.ts", slug: "orders-create" },
+  12: { file: "convex/profile.ts", slug: "profile-update" },
+  13: { file: "proxy.ts", slug: "proxy-auth" },
+  14: { file: "convex/orders.ts", slug: "orders-coupon" },
+  15: { file: "convex/reviews.ts", slug: "reviews-create" },
+  16: { file: "app/profile/ProfileClient.tsx", slug: "profile-bio-render" },
+  17: { file: "packages/secure-vibe-runtime/src/csrf.ts", slug: "csrf-validate" },
+  18: { file: "convex/profile.ts", slug: "profile-update" },
+  19: { file: "convex/orders.ts", slug: "orders-listmine" },
+  20: { file: "convex/products.ts", slug: "products-search" },
+  21: { file: "convex/analytics.ts", slug: "analytics-adminstats" },
+  22: { file: "convex/reviews.ts", slug: "reviews-adminlist" },
+  23: { file: "convex/products.ts", slug: "products-setimage" },
+  24: { file: "convex/suppliers.ts", slug: "suppliers-import" },
+  25: { file: "convex/auth.config.ts", slug: "auth-config" },
+  26: { file: "packages/secure-vibe-runtime/src/withRateLimit.ts", slug: "ratelimit-enforce" },
+  27: {
+    removed:
+      "Feature removed: OopsSec's reusable support-access login token was not ported, so there is no shareable session token to fixate or steal. See docs/parity/DEVIATIONS.md.",
+  },
+  28: { file: "app/login/forgot-password/ForgotPasswordForm.tsx", slug: "password-reset" },
+  29: { file: "convex/support.ts", slug: "support-submit" },
+  30: { file: "convex/schema.ts", slug: "schema-users" },
+  31: { file: "convex/giftCards.ts", slug: "giftcards-create" },
+  32: { file: "convex/orders.ts", slug: "orders-getshared" },
+  33: {
+    removed:
+      "Feature removed: the exploitable partner JWT API and its verifier were not ported — the partners page is marketing copy only, so there is no RS256→HS256 algorithm-confusion surface. See docs/parity/DEVIATIONS.md.",
+  },
+  34: { file: "app/api/ai-assistant/route.ts", slug: "ai-promptinjection" },
+  35: {
+    removed:
+      "No application code: RealSec ships no MCP server surface (/api/mcp and .mcp.json were not ported), so there is no code path a malicious MCP server could reach. See docs/parity/DEVIATIONS.md.",
+  },
+  36: {
+    file: ".npmrc",
+    pattern: /^min-release-age/,
+    note: "npm supply-chain (typosquat) defence: a cooldown blocks installing newly-published versions until they have aged, so a freshly-published malicious release cannot be pulled in immediately.",
+  },
+  37: {
+    file: "CLAUDE.md",
+    pattern: /Never commit secrets or API keys/,
+    note: "AI rules-file backdoor: the committed rules file (CLAUDE.md) carries only plain, benign directives like this one — no hidden or obfuscated instructions that could steer an agent into an unsafe action.",
+  },
+  38: {
+    file: "package.json",
+    pattern: /"(?:next|react-dom|react)":/,
+    note: "React2Shell (CVE-2025-55182) is fixed purely by dependency versions: these pins are well above the patched releases.",
+  },
+};
+
+const DEVIATIONS_REF = "docs/parity/DEVIATIONS.md";
+// Source files that received comment-only annotations (region markers) for the
+// scorecard — i.e. the files edited in the `docs(security): annotate controls`
+// commit. Derived from the SNIPPET map so the list can never drift.
+const ANNOTATED_FILES = [...new Set(Object.values(SNIPPET).filter((s) => s.slug).map((s) => s.file))].sort();
+function buildSnippet(n) {
+  const spec = SNIPPET[n];
+  if (!spec) return { shown: false, code: null, file: null, lineStart: null, lineEnd: null, lang: "text", note: "Control snippet pending." };
+  if (spec.removed)
+    return { shown: false, code: null, file: DEVIATIONS_REF, lineStart: null, lineEnd: null, lang: "text", note: spec.removed };
+  if (spec.pattern) return extractLines(spec.file, spec.pattern, spec.note);
+  return extractRegion(spec.file, spec.slug);
+}
+
 // Pull the committed context for a challenge and validate it fail-closed.
 // This is reviewed, hand-authored prose (not captured evidence), so it is stored
 // verbatim — but assertClean + the OSS{ check still REJECT any flag, token, JWT
@@ -481,6 +639,7 @@ function main() {
         test: m.test,
         writeup: m.writeup,
         cells,
+        controlSnippet: buildSnippet(n),
         siem: buildSiem(n, row),
       };
     }
@@ -503,6 +662,7 @@ function main() {
       test: m.test,
       writeup: m.writeup,
       cells: [],
+      controlSnippet: buildSnippet(n),
       siem: buildSiem(n, null),
     };
   });
@@ -522,6 +682,11 @@ function main() {
     siemScreenshot: challenges.filter((c) => c.siem && c.siem.shot).length,
     loggingGaps: challenges.filter((c) => c.siem && c.siem.gap).length,
     loggingGapsWorthLogging: challenges.filter((c) => c.siem && c.siem.gap && c.siem.gap.worth).length,
+    snippetShown: challenges.filter((c) => c.controlSnippet && c.controlSnippet.shown).length,
+    snippetFiles: [
+      ...new Set(challenges.filter((c) => c.controlSnippet && c.controlSnippet.file).map((c) => c.controlSnippet.file)),
+    ].sort(),
+    annotatedFiles: ANNOTATED_FILES,
   };
 
   const data = {
@@ -553,6 +718,10 @@ function main() {
   );
   console.log(
     `✓ wrote the plain-language context for all ${challenges.length} rows into ${path.relative(ROOT, SCORECARD_MD)} (generated block)`,
+  );
+  console.log(
+    `✓ control snippets: ${coverage.snippetShown}/${challenges.length} rows show source; ` +
+      `${coverage.annotatedFiles.length} file(s) annotated (${coverage.annotatedFiles.join(", ")})`,
   );
 }
 
