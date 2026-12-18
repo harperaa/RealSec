@@ -26,7 +26,12 @@ test("a script payload is stored and returned as inert text with a server-set au
   const reviews = await t.query(api.reviews.listForProduct, { productId });
   const mine = reviews.find((r) => r.content === PAYLOAD);
   assert.ok(mine, "payload stored verbatim as data");
-  assert.match(mine.author, /mallory/i, "author comes from the caller's identity");
+  assert.equal(mine.author, "anonymous", "no display name: anonymous, never the email");
+  await mallory.mutation(api.profile.update, { displayName: "Mallory" });
+  await mallory.mutation(api.reviews.create, { productId, content: "second" });
+  const again = await t.query(api.reviews.listForProduct, { productId });
+  assert.equal(again.find((r) => r.content === "second").author, "Mallory", "author is the caller's display name");
+  assert.ok(again.every((r) => !r.author.includes("mallory@")), "a public review exposes an email");
 });
 
 test("oversized reviews are rejected", async () => {

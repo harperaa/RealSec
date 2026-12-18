@@ -28,7 +28,7 @@ export const listForProduct = query({
 
 /**
  * Post a review. Requires sign-in; the author is the caller's own display name
- * (or email) chosen server-side, so it cannot be spoofed or used to smuggle a
+ * (or "anonymous") chosen server-side, so it cannot be spoofed or used to smuggle a
  * stored payload into another query. Rate limited per user.
  */
 export const create = mutation({
@@ -41,7 +41,8 @@ export const create = mutation({
     if (!text) fail("Content is required");
     if (text.length > MAX_REVIEW_LENGTH) fail("Review must be 2000 characters or fewer");
     await enforceRateLimit(ctx, `review:${user._id}`, 5, 60_000);
-    const author = user.displayName?.trim() || user.email || "anonymous";
+    // Reviews are public: never fall back to the email address.
+    const author = user.displayName?.trim() || "anonymous";
     const reviewId = await ctx.db.insert("reviews", {
       productId: id,
       content: text,
