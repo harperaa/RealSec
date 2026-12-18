@@ -161,6 +161,24 @@ prompt-injection and rate-limit blocks; non-admin Access Denied; anonymous
 redirected. See [DEVIATIONS.md](../parity/DEVIATIONS.md) and
 [UPSTREAM-RUNTIME-CHANGES.md](UPSTREAM-RUNTIME-CHANGES.md).
 
+## Bonus: post-quantum key exchange (classical FAILS, RealSec PASSES)
+
+Reusing the OS's existing PQ tooling (`scripts/pq-check.mjs`:
+`HYBRID = "X25519MLKEM768"`, `handshake()`, `opensslOffersHybrid()`),
+`scripts/pq-hybrid-evidence.test.mjs` proves with real TLS 1.3 handshakes that:
+
+| Configuration | Negotiated group | PQ bar |
+|---|---|---|
+| Classical baseline (a forced `ecdhCurve` override, the kind the OS forbids) | `X25519` | **FAILS** — a quantum computer that breaks ECDH breaks recorded traffic |
+| RealSec runtime (Node defaults, no `ecdhCurve`/`groups` override) | `X25519MLKEM768` | **PASSES** — hybrid: classical **and** ML-KEM-768, resists "harvest now, decrypt later" |
+
+The guard `scripts/tls-pq-guard.test.mjs` keeps RealSec at that default by failing
+if any code sets `ecdhCurve`/`groups`. Run (OpenSSL 3.5.9, Node 24): 3 tests,
+3 passed — classical negotiated `X25519` (would fail the bar), RealSec negotiated
+`X25519MLKEM768`. Network- and runtime-gated: skips (never fails) when OpenSSL is
+below 3.5 or the reference host is unreachable, so CI stays deterministic. Source
+and rationale: [POST-QUANTUM.md](POST-QUANTUM.md).
+
 ## Run summaries
 
 **RealSec** (`TARGET=realsec`)
