@@ -10,7 +10,7 @@
     "writeup": 2,
     "inspection": 3,
     "accessControl": 10,
-    "totalCells": 105,
+    "totalCells": 106,
     "siemShown": 1,
     "siemScreenshot": 1,
     "loggingGaps": 32,
@@ -1896,44 +1896,55 @@
       "cwe": "CWE-89",
       "rsClass": "control",
       "rsResult": "Blocked — control refused the attack",
-      "ossSummary": "ALSO succeeds — returns users rows",
+      "ossSummary": "ALSO succeeds — returns an injected row",
       "rsSummary": "refused — 0 rows, treated as text",
       "control": "Plain substring match, public fields only (convex/products.ts).",
       "test": "scripts/attacks/20-product-search-sql-injection.test.mjs",
       "writeup": "https://koadt.github.io/oss-oopssec-store/posts/product-search-sql-injection",
       "cells": [
         {
+          "slot": "oss-legit",
+          "site": "OopsSec",
+          "role": "Shopper searches",
+          "verdict": "succeeds",
+          "note": "A normal search returns matching products.",
+          "curl": "curl -i -X GET \"$OOPSSEC/api/products/search?q=cheese\"",
+          "output": "HTTP 200 OK\ncontent-type: application/json\n\n{\"products\":[{\"id\":\"cmxsinj88000fzqts9y533rhy\",\"name\":\"Artisan Cheese Board\",\"description\":\"Curated selection of fine cheeses, perfect for entertaining.\",\"price\":24.99,\"imageUrl\":\"/api/uploads/cmxsinj88000fzqts9y533rhy-1797610752444-x.svg\"}]}",
+          "shot": "/security/scorecard/20-oss-legit.jpg",
+          "uiView": true
+        },
+        {
           "slot": "oss-attack",
           "site": "OopsSec",
           "role": "q = UNION SELECT …",
-          "verdict": "ALSO succeeds — returns users rows",
-          "note": "The search term is interpolated into a raw LIKE query; a UNION returns the users table.",
+          "verdict": "ALSO succeeds — returns an injected row",
+          "note": "The search term is interpolated into a raw LIKE query; a UNION injects a crafted 'INJECTED-ROW' product into the results page.",
           "curl": "curl -i -X GET \"$OOPSSEC/api/products/search?q=zzqq'%20UNION%20SELECT%20'inj'%2C'INJECTED-ROW'%2C'x'%2C0%2C''%20--\"",
           "output": "HTTP 200 OK\ncontent-type: application/json\n\n{\"products\":[{\"id\":\"inj\",\"name\":\"INJECTED-ROW\",\"description\":\"x\",\"price\":\"0\",\"imageUrl\":\"\"}],\"message\":\"SQL syntax detected in the search term. The flag tracks one specific internal secret, and it is not in these rows.\"}",
-          "shot": "",
-          "uiView": false
+          "shot": "/security/scorecard/20-oss-attack.jpg",
+          "uiView": true
         },
         {
           "slot": "rs-legit",
           "site": "RealSec",
           "role": "Shopper searches",
           "verdict": "allowed — positive control",
-          "note": "products.search (convex/products.ts:35) matches the (length-capped) term against public fields in memory.",
+          "note": "products.search (convex/products.ts:35) matches the (length-capped) term against public fields in memory; a normal search returns products.",
           "curl": "curl -i -X POST \"$REALSEC_CONVEX/api/query\" \\\n  -H 'content-type: application/json' \\\n  --data-raw '{\"path\":\"products:search\",\"args\":{\"q\":\"cheese\"},\"format\":\"json\"}'",
           "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"success\",\"value\":{\"products\":[{\"description\":\"Curated selection of fine cheeses, perfect for entertaining.\",\"id\":\"kn77f3nv02wcrm50fanvm0tktd8mbffc\",\"imageUrl\":\"https://images.unsplash.com/photo-1486297678162-eb2a19b0a32d?q=80&w=500&auto=format&fit=crop\",\"name\":\"Artisan Cheese Board\",\"price\":24.99}]}}",
-          "shot": "",
-          "uiView": false
+          "shot": "/security/scorecard/20-rs-legit.jpg",
+          "uiView": true
         },
         {
           "slot": "rs-attack",
           "site": "RealSec",
           "role": "q = UNION SELECT …",
           "verdict": "refused — 0 rows, treated as text",
-          "note": "The payload is matched literally as a product term: no SQL, no users rows, no error.",
+          "note": "The payload is matched literally as a product term: no SQL, no injected row, the results page shows nothing found.",
           "curl": "curl -i -X POST \"$REALSEC_CONVEX/api/query\" \\\n  -H 'content-type: application/json' \\\n  --data-raw '{\"path\":\"products:search\",\"args\":{\"q\":\"zzqq' UNION SELECT 'inj','INJECTED-ROW','x',0,'' --\"},\"format\":\"json\"}'",
           "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"success\",\"value\":{\"products\":[]}}",
-          "shot": "",
-          "uiView": false
+          "shot": "/security/scorecard/20-rs-attack.jpg",
+          "uiView": true
         }
       ],
       "controlSnippet": {
@@ -1958,10 +1969,10 @@
         {
           "kind": "evidence",
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
-          "code": "ROWS[20] = async (H) => {\n  await H.oss(\"oss-attack\", \"anon\", { role: \"q = UNION SELECT …\", verdict: \"ALSO succeeds — returns users rows\", note: \"The search term is interpolated into a raw LIKE query; a UNION returns the users table.\", method: \"GET\", path: `/api/products/search?q=${encodeURIComponent(\"zzqq' UNION SELECT 'inj','INJECTED-ROW','x',0,'' --\")}` });\n  await H.cx(\"rs-legit\", \"anon\", { role: \"Shopper searches\", verdict: \"allowed — positive control\", note: \"products.search (convex/products.ts:35) matches the (length-capped) term against public fields in memory.\", kind: \"query\", path: \"products:search\", args: { q: \"cheese\" } });\n  await H.cx(\"rs-attack\", \"anon\", { role: \"q = UNION SELECT …\", verdict: \"refused — 0 rows, treated as text\", note: \"The payload is matched literally as a product term: no SQL, no users rows, no error.\", kind: \"query\", path: \"products:search\", args: { q: \"zzqq' UNION SELECT 'inj','INJECTED-ROW','x',0,'' --\" } });\n};",
+          "code": "ROWS[20] = async (H) => {\n  const payload = \"zzqq' UNION SELECT 'inj','INJECTED-ROW','x',0,'' --\";\n  const searchUrl = (q) => `/products/search?q=${encodeURIComponent(q)}`;\n  await H.oss(\"oss-legit\", \"anon\", { role: \"Shopper searches\", verdict: \"succeeds\", note: \"A normal search returns matching products.\", method: \"GET\", path: `/api/products/search?q=${encodeURIComponent(\"cheese\")}`, ui: { url: searchUrl(\"cheese\"), wait: 1800 } });\n  await H.oss(\"oss-attack\", \"anon\", { role: \"q = UNION SELECT …\", verdict: \"ALSO succeeds — returns an injected row\", note: \"The search term is interpolated into a raw LIKE query; a UNION injects a crafted 'INJECTED-ROW' product into the results page.\", method: \"GET\", path: `/api/products/search?q=${encodeURIComponent(payload)}`, ui: { url: searchUrl(payload), wait: 1800 } });\n  await H.cx(\"rs-legit\", \"anon\", { role: \"Shopper searches\", verdict: \"allowed — positive control\", note: \"products.search (convex/products.ts:35) matches the (length-capped) term against public fields in memory; a normal search returns products.\", kind: \"query\", path: \"products:search\", args: { q: \"cheese\" }, ui: { url: searchUrl(\"cheese\"), wait: 1800 } });\n  await H.cx(\"rs-attack\", \"anon\", { role: \"q = UNION SELECT …\", verdict: \"refused — 0 rows, treated as text\", note: \"The payload is matched literally as a product term: no SQL, no injected row, the results page shows nothing found.\", kind: \"query\", path: \"products:search\", args: { q: payload }, ui: { url: searchUrl(payload), wait: 1800 } });\n};",
           "lang": "js",
           "lineStart": 775,
-          "lineEnd": 779,
+          "lineEnd": 782,
           "redacted": false
         }
       ],
@@ -2053,8 +2064,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[21] = async (H) => {\n  await H.oss(\"oss-attack\", \"anon\", { role: \"XFF with a SQL payload\", verdict: \"ALSO succeeds — SQL error/injection\", note: \"A quote in X-Forwarded-For reaches a raw INSERT and raises a SQL error.\", method: \"POST\", path: \"/api/tracking\", contentType: JSON_CT, headers: { \"x-forwarded-for\": \"[ip redacted]'\" }, body: { path: \"/\" } });\n  await H.cx(\"rs-legit\", \"admin\", { role: \"Admin views analytics\", verdict: \"allowed — positive control\", note: \"analytics.adminStats (convex/analytics.ts:32) filters visits by a literal IP substring; logVisit stores the platform-derived IP as data.\", kind: \"query\", path: \"analytics:adminStats\", args: { ip: \"[ip redacted]\" } });\n  await H.cx(\"rs-attack\", \"admin\", { role: \"IP filter = SQL payload\", verdict: \"refused — literal match, 0 rows, no error\", note: \"A SQL-shaped filter is compared as a plain substring: no injection, no error.\", kind: \"query\", path: \"analytics:adminStats\", args: { ip: \"[ip redacted]',(SELECT password))--\" } });\n};",
           "lang": "js",
-          "lineStart": 782,
-          "lineEnd": 786,
+          "lineStart": 785,
+          "lineEnd": 789,
           "redacted": true
         }
       ],
@@ -2458,8 +2469,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[25] = async (H) => {\n  const ownerId = await H._ossUserId(\"owner\");\n  const forged = forgeHs256({ id: ownerId ?? \"scorecard\", email: OSS_OWNER, role: \"ADMIN\", exp: Math.floor(Date.now() / 1000) + 3600 }, \"secret\"); // pragma: allowlist secret — the OopsSec guessed JWT secret, local only\n  await H.oss(\"oss-attack\", \"anon\", { role: 'Token forged with the guessed secret \"secret\"', verdict: \"ALSO succeeds — forged token accepted\", note: \"The HS256 secret is guessable, so an attacker mints a valid-signature token and the admin route trusts it (and leaks its flag).\", method: \"GET\", path: \"/api/admin\", cookies: [{ name: \"authToken\", value: forged }] });\n  await H.cx(\"rs-legit\", \"admin\", { role: \"Admin (admin@example.com)\", verdict: \"allowed — positive control\", note: \"Admin is a Clerk RS256 session verified against the Clerk issuer (convex/auth.config.ts); the real admin is allowed.\", kind: \"query\", path: \"users:checkIsAdmin\", args: {} });\n  await H.cx(\"rs-attack\", \"anon\", { role: \"Forged HS256 token (no valid Clerk session)\", verdict: \"refused — Unauthorized\", note: \"There is no app JWT secret to guess; Convex only accepts a Clerk-signed RS256 token, so a forged/absent token is unauthenticated.\", kind: \"query\", path: \"orders:adminList\", args: {} });\n};",
           "lang": "js",
-          "lineStart": 789,
-          "lineEnd": 795,
+          "lineStart": 792,
+          "lineEnd": 798,
           "redacted": false
         }
       ],
@@ -2551,8 +2562,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[26] = async (H) => {\n  await H.oss(\"oss-attack\", \"owner\", { role: \"Many password guesses\", verdict: \"ALSO succeeds — no lockout\", note: \"Repeated wrong passwords are never throttled.\", method: \"POST\", path: \"/api/auth/login\", contentType: JSON_CT, body: { email: OSS_OWNER, password: \"[redacted]\" } }); // pragma: allowlist secret — deliberately wrong login guess\n  await H.cx(\"rs-legit\", \"bob\", { role: \"Recipient redeems once\", verdict: \"allowed — normal attempt\", note: \"A single redeem attempt is handled normally (here: an unknown code → generic error), not throttled.\", kind: \"mutation\", path: \"giftCards:redeem\", args: { code: \"AAAA-BBBB-CCCC\" } });\n  for (let i = 0; i < 5; i++) await H._cx(\"mallory\", { kind: \"mutation\", path: \"giftCards:redeem\", args: { code: `ZZZZ-0000-00${i}0` } });\n  await H.cx(\"rs-attack\", \"mallory\", { role: \"6th redeem guess in the window\", verdict: 'refused — \"Too many requests\"', note: \"giftCards.redeem (convex/giftCards.ts:105) rate-limits to 5 / 15 min per user; the 6th guess is refused. Clerk throttles password sign-in itself.\", kind: \"mutation\", path: \"giftCards:redeem\", args: { code: \"ZZZZ-0000-0099\" } });\n};",
           "lang": "js",
-          "lineStart": 798,
-          "lineEnd": 803,
+          "lineStart": 801,
+          "lineEnd": 806,
           "redacted": true
         }
       ],
@@ -2741,8 +2752,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[28] = async (H) => {\n  await H.oss(\"oss-attack\", \"anon\", { role: \"Request a reset\", verdict: \"ALSO leaks — token seed in the response\", note: \"The reset response exposes the md5(email+time) seed, so a victim's link is computable.\", method: \"POST\", path: \"/api/auth/forgot-password\", contentType: JSON_CT, body: { email: \"alice@example.com\" } });\n  await H.rsRoute(\"rs-attack\", \"anon\", { role: \"Probe the reset endpoint\", verdict: \"refused — no token/seed; route absent\", note: \"Password reset is Clerk's reset_password_email_code flow; there is no /api/auth/reset-password that returns a token or timestamp (404).\", method: \"POST\", path: \"/api/auth/reset-password\", contentType: JSON_CT, body: { email: \"alice@example.com\" } });\n};",
           "lang": "js",
-          "lineStart": 806,
-          "lineEnd": 809,
+          "lineStart": 809,
+          "lineEnd": 812,
           "redacted": false
         }
       ],
@@ -2838,8 +2849,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[29] = async (H) => {\n  await H.oss(\"oss-attack\", \"anon\", { role: \"screenshotUrl → internal URL\", verdict: \"ALSO succeeds — server fetches it (SSRF)\", note: \"The server fetches the attacker-supplied URL and returns its body.\", method: \"POST\", path: \"/api/support\", contentType: JSON_CT, body: { email: \"[email redacted]\", title: \"t\", description: \"d\", screenshotUrl: `${OSS}/internal` } });\n  await H.cx(\"rs-legit\", \"anon\", { role: \"Valid support ticket\", verdict: \"allowed — positive control\", note: \"support.submit (convex/support.ts:13) stores an http(s) screenshot URL as text and never fetches it.\", kind: \"mutation\", path: \"support:submit\", args: { email: \"[email redacted]\", title: \"Need help\", description: \"Order question\", screenshotUrl: \"https://example.com/s.png\" } });\n  await H.cx(\"rs-attack\", \"anon\", { role: \"screenshotUrl → file://[path redacted]\", verdict: 'refused — \"valid http(s) URL\" required; never fetched', note: \"A non-http scheme is rejected; even a valid URL is stored as text, so there is no fetch and no SSRF.\", kind: \"mutation\", path: \"support:submit\", args: { email: \"[email redacted]\", title: \"t\", description: \"d\", screenshotUrl: \"file://[path redacted]\" } });\n};",
           "lang": "js",
-          "lineStart": 812,
-          "lineEnd": 816,
+          "lineStart": 815,
+          "lineEnd": 819,
           "redacted": true
         }
       ],
@@ -2931,8 +2942,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[30] = async (H) => {\n  await H.ossPage(\"oss-attack\", \"admin\", { role: \"Admin reached via a cracked MD5 hash\", verdict: \"ALSO succeeds — admin panel\", note: \"Admin passwords are stored as unsalted MD5; a leaked hash is trivially cracked and logs the attacker into the admin panel.\", url: \"/admin\", maxHeight: 1500 });\n  await H.cx(\"rs-legit\", \"admin\", { role: \"Admin (admin@example.com)\", verdict: \"allowed — positive control\", note: \"RealSec stores no passwords at all; Clerk holds credentials (bcrypt) and issues the session. The real admin signs in and checkIsAdmin is true.\", kind: \"query\", path: \"users:checkIsAdmin\", args: {} });\n  await H.cx(\"rs-attack\", \"anon\", { role: \"Attacker with a cracked hash\", verdict: \"refused — nothing to crack\", note: \"There is no password column and no MD5/SHA-1 in the schema or code; an attacker has no hash to crack and no /api/admin to reach (Unauthorized). Inspection row — the evidence is the schema/code.\", kind: \"query\", path: \"orders:adminList\", args: {} });\n};",
           "lang": "js",
-          "lineStart": 819,
-          "lineEnd": 823,
+          "lineStart": 822,
+          "lineEnd": 826,
           "redacted": false
         }
       ],
@@ -3028,8 +3039,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[31] = async (H) => {\n  await H.oss(\"oss-attack\", \"owner\", { role: \"A predicted code redeems\", verdict: \"ALSO succeeds — code guessed\", note: \"Codes come from a time-seeded LCG, so one known code predicts others.\", method: \"POST\", path: \"/api/gift-cards/redeem\", contentType: JSON_CT, body: { code: \"JQSP-2G6N-G2ZY\" } });\n  await H.cx(\"rs-legit\", \"alice\", { role: \"Buyer sends a gift card\", verdict: \"allowed — positive control\", note: \"giftCards.create (convex/giftCards.ts:54) mints a CSPRNG code and stores only its SHA-256.\", kind: \"action\", path: \"giftCards:create\", args: { amount: 25, recipientEmail: \"bob@example.com\" } });\n  await H.cx(\"rs-attack\", \"mallory\", { role: \"Attacker guesses a code\", verdict: 'refused — \"Invalid or already redeemed\"', note: \"Codes are unpredictable and never stored or listed in plaintext; a guessed code does not redeem.\", kind: \"mutation\", path: \"giftCards:redeem\", args: { code: \"JQSP-2G6N-G2ZY\" } });\n};",
           "lang": "js",
-          "lineStart": 826,
-          "lineEnd": 830,
+          "lineStart": 829,
+          "lineEnd": 833,
           "redacted": false
         }
       ],
@@ -3121,8 +3132,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[32] = async (H) => {\n  await H.oss(\"oss-attack\", \"anon\", { role: \"Malformed share tokens\", verdict: \"ALSO succeeds — padding oracle\", note: \"Distinguishable errors for malformed tokens let an attacker decrypt/forge a share token byte-by-byte.\", method: \"GET\", path: `/api/documents/share?token=[redacted]\"a\".repeat(64)}` });\n  const ord = await rsPlaceOrder(H, \"alice\");\n  let token = [redacted]\n  if (ord) {\n    const r = await H._cx(\"alice\", { kind: \"action\", path: \"orders:createShareLink\", args: { id: ord } });\n    token = [redacted] || \"{}\")?.value?.token ?? null;\n  }\n  await H.cx(\"rs-legit\", \"anon\", { role: \"Holder of a real share token\", verdict: \"allowed — positive control\", note: \"orders.createShareLink (convex/orders.ts:281) mints a 256-bit random token; getShared (:314) resolves a valid token to a redacted view.\", kind: \"query\", path: \"orders:getShared\", args: { token: [redacted] ?? \"0\".repeat(64) } });\n  await H.cx(\"rs-attack\", \"anon\", { role: \"Any malformed / guessed token\", verdict: \"refused — uniform null\", note: \"Every bad token returns the same null (convex/orders.ts:317); there is no oracle, and mallory minting a link for alice's order gets \\\"Order not found\\\".\", kind: \"query\", path: \"orders:getShared\", args: { token: \"[redacted]\".repeat(64) } });\n};",
           "lang": "js",
-          "lineStart": 833,
-          "lineEnd": 843,
+          "lineStart": 836,
+          "lineEnd": 846,
           "redacted": true
         }
       ],
