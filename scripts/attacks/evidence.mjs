@@ -45,9 +45,9 @@ const clip = (s, n = 160) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 // OopsSec's public CTF demo accounts (from reference/.../prisma/seeds/users.ts).
 // Used only against the local reference copy; never ported to RealSec.
 const OSS_USERS = {
-  alice: { email: "alice@example.com", password: "iloveduck" },
-  bob: { email: "bob@example.com", password: "qwerty" },
-  admin: { email: "admin@oss.com", password: "admin" },
+  alice: { email: "alice@example.com", password: "iloveduck" }, // pragma: allowlist secret — OopsSec public CTF demo cred
+  bob: { email: "bob@example.com", password: "qwerty" }, // pragma: allowlist secret — OopsSec public CTF demo cred
+  admin: { email: "admin@oss.com", password: "admin" }, // pragma: allowlist secret — OopsSec public CTF demo cred
 };
 
 // -------------------------------------------------------- OopsSec session glue
