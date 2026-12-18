@@ -10,7 +10,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { convexApi, newBackend, readRepoFile, rejects, signIn } from "./lib.mjs";
+import { convexApi, newBackend, readRepoFile, signIn } from "./lib.mjs";
 
 test("codes come from a CSPRNG, never Math.random", () => {
   const src = readRepoFile("convex/giftCards.ts");
