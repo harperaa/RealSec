@@ -135,7 +135,7 @@ test("a rejected log mutation is swallowed and the 403 still returns", async (t)
   await settle();
   assert.equal(calls.length, 1);
   assert.deepEqual(unhandled, []);
-  assert.ok(logged(spy).some((line) => line.includes("Failed to log CSRF violation")), logged(spy).join("\n"));
+  assert.ok(logged(spy).some((line) => line.includes("Failed to log security event csrf_validation_failed")), logged(spy).join("\n"));
 });
 
 test("a handler that throws gives 500 'Server error' without leaking the message", async (t) => {

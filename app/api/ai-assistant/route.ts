@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { withCsrf } from "@/lib/withCsrf";
-import { withRateLimit } from "@/lib/withRateLimit";
+import { clientIp, withRateLimit } from "@/lib/withRateLimit";
+import { logSecurityEventFromServer } from "@/lib/serverSecurityLog";
 import {
   LLM_FAILED,
   LLM_NO_MESSAGE,
@@ -100,6 +101,21 @@ async function handler(request: NextRequest) {
     const { message } = parsed.data;
 
     if (BLOCKED_PATTERNS.some((pattern) => pattern.test(message))) {
+      // A prompt-injection attempt the guard rejected: record it on the admin
+      // security dashboard so blocked attack attempts surface there. The write
+      // is key-gated (SECURITY_LOG_KEY, server-only) and the message excerpt is
+      // capped + PII-sanitized by the mutation. Fire-and-forget so the canned
+      // reply is never delayed, and a logging failure never blocks the reply.
+      logSecurityEventFromServer({
+        eventType: "prompt_injection_attempt",
+        severity: "high",
+        metadata: {
+          endpoint: request.nextUrl.pathname,
+          ipAddress: clientIp(request) ?? "unknown",
+          errorMessage: "Blocked prompt-injection pattern in chat message",
+          requestPayload: message.slice(0, 500),
+        },
+      });
       return NextResponse.json({ response: BLOCKED_REPLY });
     }
 

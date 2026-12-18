@@ -46,7 +46,12 @@ for (const u of [OSS, RS]) {
 
 const CUSTOMER_EMAIL = "parity.customer@example.com";
 const ADMIN_ALIAS = "parity.admin@example.com";
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL;
+// ADMIN_EMAIL may be a comma/space-separated list (multi-admin); parity signs
+// in as the first address and masks it to ADMIN_ALIAS in every screenshot.
+const ADMIN_EMAIL = (process.env.ADMIN_EMAIL ?? "")
+  .split(/[,\s]+/)
+  .map((e) => e.trim())
+  .filter(Boolean)[0];
 
 const NORMALIZE_CSS = `
   *, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }
@@ -56,7 +61,7 @@ const NORMALIZE_CSS = `
 /** Remove CTF overlays, apply text normalisation. Runs in the page. */
 async function normalizePage(page, adminEmail) {
   await page.addStyleTag({ content: NORMALIZE_CSS });
-  await page.evaluate(
+  return page.evaluate(
     ({ adminEmail, alias }) => {
       for (const sel of ["div.fixed.bottom-6.right-6", "div.fixed.bottom-6.left-6"]) {
         document.querySelectorAll(sel).forEach((el) => el.remove());
@@ -94,9 +99,41 @@ async function normalizePage(page, adminEmail) {
       document.querySelectorAll("input").forEach((i) => {
         if (adminEmail && i.value.includes(adminEmail)) i.value = i.value.split(adminEmail).join(alias);
       });
+      // Store name is an intended difference (owner decision: RealSec vs
+      // OopsSec). Each occurrence gets the same fixed-width inline box on both
+      // sides, so nothing around it reflows, and only that box is masked.
+      const NAME = /RealSecBot|OSSBot|OopsSec|RealSec/g;
+      let names = 0;
+      for (const n of nodes) {
+        const text = n.nodeValue;
+        if (!n.parentElement || n.parentElement.closest("script, style") || !/RealSec|OopsSec|OSSBot/.test(text)) continue;
+        const frag = document.createDocumentFragment();
+        let last = 0;
+        for (const m of text.matchAll(NAME)) {
+          frag.append(text.slice(last, m.index));
+          const box = document.createElement("span");
+          box.setAttribute("data-parity-name", "");
+          box.textContent = m[0];
+          box.style.cssText = `display:inline-block;width:${m[0].endsWith("Bot") ? 10 : 7}ch;overflow:hidden;white-space:nowrap;vertical-align:bottom`;
+          frag.append(box);
+          last = m.index + m[0].length;
+          names++;
+        }
+        frag.append(text.slice(last));
+        n.replaceWith(frag);
+      }
+      return names;
     },
     { adminEmail, alias: ADMIN_ALIAS },
   );
+}
+
+/** RealSec must show no "OopsSec" (or OSSBot) to users: visible text or tab title. */
+async function oldNameVisible(page) {
+  return page.evaluate(() => {
+    const hit = /OopsSec|OSSBot/.exec(`${document.title}\n${document.body.innerText}`);
+    return hit ? hit[0] : null;
+  });
 }
 
 async function settle(page) {
@@ -189,6 +226,7 @@ async function main() {
     fs.rmSync(dir, { recursive: true, force: true }); // no stale shots survive a failed run
     fs.mkdirSync(dir, { recursive: true });
     const shots = {};
+    const nameBoxes = {};
     let error = null;
     for (const [side, page, base] of [["oopssec", oss, OSS], ["realsec", rs, RS]]) {
       try {
@@ -199,14 +237,18 @@ async function main() {
           await route.steps(page, { side, base, shared });
           await settle(page);
         }
-        await normalizePage(page, ADMIN_EMAIL);
+        if (side === "realsec") {
+          const old = await oldNameVisible(page);
+          if (old) throw new Error(`old store name "${old}" is visible on RealSec`);
+        }
+        nameBoxes[side] = await normalizePage(page, ADMIN_EMAIL);
         const leaked = await page.evaluate(() =>
           /OSS\{/.test(document.documentElement.innerText) ||
           [...document.querySelectorAll("input, textarea")].some((i) => /OSS\{/.test(i.value)),
         );
         if (leaked) throw new Error("CTF flag still visible after normalisation; screenshot skipped");
         const file = path.join(dir, `${side}.png`);
-        const mask = (route.mask ?? []).map((sel) => page.locator(sel));
+        const mask = [...(route.mask ?? []), "[data-parity-name]"].map((sel) => page.locator(sel));
         await page.screenshot({ path: file, fullPage: true, mask, maskColor: "#ff00ff" });
         shots[side] = file;
       } catch (e) {
@@ -221,7 +263,13 @@ async function main() {
     };
     if (shots.oopssec && shots.realsec) {
       const d = diffImages(shots.oopssec, shots.realsec, path.join(dir, "diff.png"));
-      r = { ...r, pct: d.pct, sizes: d.sizes, pass: d.pct <= PASS_PCT, note: route.note ?? "" };
+      const nameNote =
+        nameBoxes.oopssec === nameBoxes.realsec
+          ? nameBoxes.realsec
+            ? `mask: store name ×${nameBoxes.realsec}`
+            : ""
+          : `store name count differs (OopsSec ${nameBoxes.oopssec}, RealSec ${nameBoxes.realsec})`;
+      r = { ...r, pct: d.pct, sizes: d.sizes, pass: d.pct <= PASS_PCT, note: [route.note, nameNote].filter(Boolean).join("; ") };
     } else r = { ...r, pct: null, pass: false, note: error ?? "screenshot missing" };
     if (error && r.pct !== null) r.note = `${r.note} ${error}`.trim();
     results.push(r);
@@ -269,7 +317,10 @@ Normalisation applied to both sides: animations off; OopsSec's CTF-only overlays
 onboarding guide, anniversary ribbon); CTF flag boxes and the admin "hidden links" hint removed (a run aborts the
 screenshot if any flag text is still visible); Next.js dev indicator hidden; order numbers shown as ORD-000; the
 configured admin email shown as ${ADMIN_ALIAS}; the parity customer's orders are reset on both sides before a full run;
-magenta boxes are masks over volatile data (timestamps, IPs) listed per route.
+the store name is an intended difference (owner decision: RealSec vs OopsSec), so each occurrence is wrapped in a
+fixed-width box and masked identically on both sides ("mask: store name ×N"), and a run aborts if any user-visible
+"OopsSec"/"OSSBot" string remains on a RealSec page; magenta boxes are masks over volatile data (timestamps, IPs,
+store name) listed per route.
 
 Desktop 1280x800: **${passCount(desktop)} / ${desktop.length} pass**${mob.length ? ` · Mobile 390x844: **${passCount(mob)} / ${mob.length} pass**` : ""}
 

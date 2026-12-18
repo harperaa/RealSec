@@ -1,70 +1,29 @@
 import { NextRequest, NextResponse } from "next/server.js";
 import { csrfCookieName, validateCsrfToken } from "./csrf.js";
 import { clientIp } from "./withRateLimit.js";
-import { ConvexHttpClient } from 'convex/browser';
-import { makeFunctionReference } from 'convex/server';
+import { logSecurityEventFromServer } from "./securityLog.js";
 
 /**
- * The app's public security-log mutation. Named rather than imported from the
- * app's generated api so this file can live in a package; the app registers
- * `logSecurityViolation` in convex/security.ts with exactly these args.
- */
-const logSecurityViolation = makeFunctionReference<
-  'mutation',
-  {
-    key: string;
-    eventType: string;
-    severity: string;
-    metadata: Record<string, string | undefined>;
-  }
->('security:logSecurityViolation');
-
-// Lazy-initialized Convex client for security logging
-let convexClient: ConvexHttpClient | null = null;
-
-function getConvexClient(): ConvexHttpClient | null {
-  if (!process.env.NEXT_PUBLIC_CONVEX_URL) {
-    return null;
-  }
-  if (!convexClient) {
-    convexClient = new ConvexHttpClient(process.env.NEXT_PUBLIC_CONVEX_URL);
-  }
-  return convexClient;
-}
-
-/**
- * Log a CSRF violation to the security dashboard (non-blocking)
+ * Log a CSRF violation to the security dashboard (non-blocking).
+ *
+ * Fire-and-forget via the shared server-side logger so the 403 is returned
+ * without waiting on the log write.
  */
 function logCsrfViolation(request: NextRequest, reason: string): void {
   // Same trusted-header resolution as the rate limiter. The leftmost
   // X-Forwarded-For entry is whatever the client sent, so reading it here let a
   // caller choose the IP recorded against a critical event.
   const ip = clientIp(request) ?? 'unknown';
-  const endpoint = request.nextUrl.pathname;
-  const origin = request.headers.get('origin') || undefined;
-
-  // The mutation requires the shared SECURITY_LOG_KEY so that only this server,
-  // not anyone holding the public deployment URL, can write to the security log.
-  const client = getConvexClient();
-  const key = process.env.SECURITY_LOG_KEY;
-  if (client && !key) {
-    console.error('SECURITY_LOG_KEY is not set; CSRF violation not logged to Convex');
-  }
-  if (client && key) {
-    client.mutation(logSecurityViolation, {
-      key,
-      eventType: 'csrf_validation_failed',
-      severity: 'critical',
-      metadata: {
-        endpoint,
-        ipAddress: ip,
-        origin,
-        errorMessage: reason,
-      },
-    }).catch((logErr) => {
-      console.error('Failed to log CSRF violation:', logErr);
-    });
-  }
+  void logSecurityEventFromServer({
+    eventType: 'csrf_validation_failed',
+    severity: 'critical',
+    metadata: {
+      endpoint: request.nextUrl.pathname,
+      ipAddress: ip,
+      origin: request.headers.get('origin') || undefined,
+      errorMessage: reason,
+    },
+  });
 }
 
 /**
