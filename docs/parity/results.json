@@ -130,7 +130,7 @@
     "name": "forgot-password",
     "path": "/login/forgot-password",
     "as": "anon",
-    "pct": 0.11084138406940063,
+    "pct": 0.09938140772870663,
     "sizes": "1280x1268 vs 1280x1268",
     "pass": true,
     "note": ""
@@ -247,7 +247,7 @@
     "name": "profile",
     "path": "/profile",
     "as": "customer",
-    "pct": 0.07375,
+    "pct": 0.06404166666666666,
     "sizes": "1280x1875 vs 1280x1875",
     "pass": true,
     "note": ""
@@ -310,10 +310,10 @@
     "name": "admin-reviews",
     "path": "/admin/reviews",
     "as": "admin",
-    "pct": 0.7344983552631579,
+    "pct": 0.015542763157894737,
     "sizes": "1280x1900 vs 1280x1900",
     "pass": true,
-    "note": ""
+    "note": "mask: review dates (fixed text, then masked)"
   },
   {
     "name": "admin-suppliers",

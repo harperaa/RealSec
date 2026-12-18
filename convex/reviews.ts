@@ -57,7 +57,8 @@ export const adminList = query({
   args: { author: v.optional(v.string()) },
   handler: async (ctx, { author }) => {
     await requireAdminQuery(ctx);
-    const all = await ctx.db.query("reviews").order("desc").take(1000);
+    // Newest first by the review's own timestamp, as in the reference store.
+    const all = (await ctx.db.query("reviews").order("desc").take(1000)).sort((a, b) => b.createdAt - a.createdAt);
     const authors = [...new Set(all.map((r) => r.author))].sort();
     const filtered = author ? all.filter((r) => r.author === author) : all;
     const names = new Map<string, string>();

@@ -79,9 +79,9 @@ export default function ProfileClient() {
   const router = useRouter();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"profile" | "privacy" | "data">(
-    "profile"
-  );
+  const [activeTab, setActiveTab] = useState<
+    "profile" | "privacy" | "data" | "support"
+  >("profile");
 
   const [exportFormat, setExportFormat] = useState("json");
   const [selectedFields, setSelectedFields] = useState<string[]>([
@@ -239,6 +239,14 @@ export default function ProfileClient() {
             }`}
           >
             Data Export
+          </button>
+          <button
+            onClick={() => setActiveTab("support")}
+            className={`px-6 py-3 text-sm font-medium transition-colors ${
+              activeTab === "support" ? TAB_ACTIVE : TAB_INACTIVE
+            }`}
+          >
+            Support Access
           </button>
         </div>
 
@@ -502,6 +510,28 @@ export default function ProfileClient() {
                 )}
               </div>
             )}
+          </div>
+        )}
+
+        {/* OopsSec issues a reusable support-login token here (session
+            fixation). RealSec never shares a session: support works from
+            the ticket and the admin console. */}
+        {activeTab === "support" && (
+          <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-lg dark:border-slate-800 dark:bg-slate-800">
+            <h2 className="mb-6 text-2xl font-bold text-slate-900 dark:text-slate-100">
+              Support Access
+            </h2>
+            <p className="mb-6 text-slate-600 dark:text-slate-400">
+              Our support team never needs your password, session or a login
+              link to help you. Open a ticket describing the problem and we
+              will reply by email; never share a sign-in code with anyone.
+            </p>
+            <Link
+              href="/support"
+              className="inline-block rounded-lg bg-primary-600 px-6 py-3 font-semibold text-white transition-colors hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2"
+            >
+              Contact Support
+            </Link>
           </div>
         )}
       </div>

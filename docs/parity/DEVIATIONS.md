@@ -32,6 +32,10 @@ diff measures layout, not volatile data:
 | Admin PDF viewer | `<iframe src="/api/files?file=…">` | `<iframe src="blob:…">` after an authenticated fetch | `X-Frame-Options: DENY` / `frame-ancestors 'none'` stay on every response; CSP `frame-src` gains `blob:` only |
 | Login / signup / reset errors | Distinct "user not found" vs "wrong password" | One generic message; Clerk handles lockout and reset codes | Account enumeration and brute force |
 | `/support/ai-assistant` | Accepts an `mcpServerUrl`; prompt embeds a secret code | Same UI; no MCP field accepted, no secret in the prompt | Prompt injection and malicious-MCP vulnerabilities |
+| `/profile` bio hint | "Bio supports basic HTML formatting for rich text display." | "Your bio is displayed as plain text." | Self-XSS: the bio is rendered as text (within threshold: desktop 0.06%, mobile 0.21%) |
+| `/profile` → Support Access tab | Generates / revokes a reusable support-login token | Same tab; the panel explains support never needs your session and links to `/support` | Session fixation: no shareable login token exists (the tab is kept so the tab bar wraps identically at 390px) |
+| `/login/forgot-password` intro | "…send you a link to reset your password. Email delivery is simulated…" | "…send you a code to reset your password. Each emailed code works once and expires." | Reset is Clerk's emailed one-time code, not a predictable link; worded to the same line count (desktop 0.10%, mobile 0.42%) |
+| `/admin/reviews` order | `createdAt desc` | `createdAt desc` (was creation time before the parity fix) | Same now; listed because the date column is volatile: both sides get fixed text, then a mask |
 
 ## Not ported (no RealSec route)
 

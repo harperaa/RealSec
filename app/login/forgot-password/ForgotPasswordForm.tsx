@@ -64,7 +64,7 @@ export default function ForgotPasswordForm() {
     <form onSubmit={handleSubmit} className="space-y-6">
       <p className="text-sm text-slate-700 dark:text-slate-300">
         Enter your email address and we&apos;ll send you a code to reset your
-        password. The code is delivered by email and can be used once.
+        password. Each emailed code works once and expires.
       </p>
 
       <div>

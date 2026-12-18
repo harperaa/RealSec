@@ -90,7 +90,21 @@ export const ROUTES = [
   { name: "admin-products", path: "/admin/products", as: "admin" },
   { name: "admin-analytics", path: "/admin/analytics", as: "admin", mask: ["table tbody", "ul li"] },
   { name: "admin-documents", path: "/admin/documents", as: "admin" },
-  { name: "admin-reviews", path: "/admin/reviews", as: "admin", mask: ["table tbody td:last-child"] },
+  {
+    name: "admin-reviews",
+    path: "/admin/reviews",
+    as: "admin",
+    // Review timestamps differ between the two seeds; their text width would
+    // re-flow the auto-sized table columns, so both sides get the same text
+    // before the date column is masked.
+    steps: async (page) => {
+      await page.$$eval("table tbody td:last-child", (cells) => {
+        for (const c of cells) c.textContent = "1/1/2026, 12:00:00 PM";
+      });
+    },
+    mask: ["table tbody td:last-child"],
+    note: "mask: review dates (fixed text, then masked)",
+  },
   { name: "admin-suppliers", path: "/admin/suppliers", as: "admin", mask: ["table tbody"] },
   { name: "admin-live", path: "/admin/live", as: "admin" },
 ];

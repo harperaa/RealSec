@@ -1,0 +1,336 @@
+[
+  {
+    "name": "home",
+    "path": "/",
+    "as": "anon",
+    "pct": 0.053452936839518315,
+    "sizes": "390x6260 vs 390x6260",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "about",
+    "path": "/about",
+    "as": "anon",
+    "pct": 0.06515342580916351,
+    "sizes": "390x4270 vs 390x4270",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "contact",
+    "path": "/contact",
+    "as": "anon",
+    "pct": 0.08468379213549407,
+    "sizes": "390x3261 vs 390x3261",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "terms",
+    "path": "/terms",
+    "as": "anon",
+    "pct": 0.06234198039691061,
+    "sizes": "390x4442 vs 390x4442",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "product-detail",
+    "path": "/products/[first]",
+    "as": "anon",
+    "pct": 0.37928316409329066,
+    "sizes": "390x3318 vs 390x3318",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "product-search",
+    "path": "/products/search",
+    "as": "anon",
+    "pct": 0.15288116901020127,
+    "sizes": "390x1860 vs 390x1860",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "product-search-results",
+    "path": "/products/search?q=fresh",
+    "as": "anon",
+    "pct": 0.07744554296278434,
+    "sizes": "390x6380 vs 390x6380",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "gift-cards",
+    "path": "/gift-cards",
+    "as": "anon",
+    "pct": 0.11693540619160454,
+    "sizes": "390x2662 vs 390x2662",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "redeem",
+    "path": "/checkout/redeem",
+    "as": "anon",
+    "pct": 0.15787957360991067,
+    "sizes": "390x1780 vs 390x1780",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "support",
+    "path": "/support",
+    "as": "anon",
+    "pct": 0.11498708010335917,
+    "sizes": "390x2580 vs 390x2580",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "ai-assistant",
+    "path": "/support/ai-assistant",
+    "as": "anon",
+    "pct": 0.12331418581418582,
+    "sizes": "390x2464 vs 390x2464",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "live",
+    "path": "/live",
+    "as": "anon",
+    "pct": 0.15895179261515896,
+    "sizes": "390x1818 vs 390x1818",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "login",
+    "path": "/login",
+    "as": "anon",
+    "deviation": "OopsSec's login card prints a demo customer's email and plaintext password (hardcoded credentials, the entry point of its brute-force / weak-hashing challenges). RealSec omits that box; the rest of the card is identical.",
+    "pct": 6.296673455532926,
+    "sizes": "390x1964 vs 390x1846",
+    "pass": false,
+    "note": ""
+  },
+  {
+    "name": "signup",
+    "path": "/signup",
+    "as": "anon",
+    "pct": 0.1945970695970696,
+    "sizes": "390x1904 vs 390x1904",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "forgot-password",
+    "path": "/login/forgot-password",
+    "as": "anon",
+    "pct": 0.422768333052797,
+    "sizes": "390x1828 vs 390x1828",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "reset-password",
+    "path": "/login/reset-password",
+    "as": "anon",
+    "pct": 0.16554789550072568,
+    "sizes": "390x1696 vs 390x1696",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "not-found",
+    "path": "/this-page-does-not-exist",
+    "as": "anon",
+    "pct": 0.19121592114292843,
+    "sizes": "390x1644 vs 390x1644",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "cart-empty",
+    "path": "/cart",
+    "as": "customer",
+    "pct": 0.14793946322608742,
+    "sizes": "390x1884 vs 390x1884",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "home-signed-in",
+    "path": "/",
+    "as": "customer",
+    "pct": 0.053452936839518315,
+    "sizes": "390x6260 vs 390x6260",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "product-detail-signed-in",
+    "path": "/products/[first]",
+    "as": "customer",
+    "pct": 0.37928316409329066,
+    "sizes": "390x3318 vs 390x3318",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "cart-with-item",
+    "path": "product → Add to Cart → /cart",
+    "as": "customer",
+    "pct": 0.3384300356656653,
+    "sizes": "390x2279 vs 390x2279",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "checkout",
+    "path": "/checkout",
+    "as": "customer",
+    "pct": 0.1430840828746588,
+    "sizes": "390x2292 vs 390x2292",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "order-confirmation",
+    "path": "/checkout",
+    "as": "customer",
+    "pct": 0.11399419294156136,
+    "sizes": "390x2508 vs 390x2508",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "my-orders",
+    "path": "/orders/search",
+    "as": "customer",
+    "pct": 0.16235353175074968,
+    "sizes": "390x1941 vs 390x1941",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "wishlists",
+    "path": "/wishlists",
+    "as": "customer",
+    "pct": 0.15090238802685155,
+    "sizes": "390x1864 vs 390x1864",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "gift-cards-signed-in",
+    "path": "/gift-cards",
+    "as": "customer",
+    "pct": 0.10901007070923505,
+    "sizes": "390x2872 vs 390x2872",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "redeem-signed-in",
+    "path": "/checkout/redeem",
+    "as": "customer",
+    "pct": 0.15787957360991067,
+    "sizes": "390x1780 vs 390x1780",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "profile",
+    "path": "/profile",
+    "as": "customer",
+    "pct": 0.21190608353540372,
+    "sizes": "390x2633 vs 390x2633",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "profile-gift-cards",
+    "path": "/profile/gift-cards",
+    "as": "customer",
+    "pct": 0.1536482627993102,
+    "sizes": "390x1814 vs 390x1814",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "admin-as-customer",
+    "path": "/admin",
+    "as": "customer",
+    "pct": 0.15563766655469713,
+    "sizes": "390x1832 vs 390x1832",
+    "pass": true,
+    "note": "non-admin sees Access Denied"
+  },
+  {
+    "name": "admin",
+    "path": "/admin",
+    "as": "admin",
+    "pct": 0.09661188120581637,
+    "sizes": "390x2869 vs 390x2869",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "admin-products",
+    "path": "/admin/products",
+    "as": "admin",
+    "pct": 0.05439005439005439,
+    "sizes": "390x9405 vs 390x9405",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "admin-analytics",
+    "path": "/admin/analytics",
+    "as": "admin",
+    "pct": 0.038486638443131806,
+    "sizes": "390x9194 vs 390x9194",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "admin-documents",
+    "path": "/admin/documents",
+    "as": "admin",
+    "pct": 0.1769661194121626,
+    "sizes": "390x2085 vs 390x2085",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "admin-reviews",
+    "path": "/admin/reviews",
+    "as": "admin",
+    "pct": 0.09694199243379571,
+    "sizes": "390x2928 vs 390x2928",
+    "pass": true,
+    "note": "mask: review dates (fixed text, then masked)"
+  },
+  {
+    "name": "admin-suppliers",
+    "path": "/admin/suppliers",
+    "as": "admin",
+    "pct": 0.12114796518466243,
+    "sizes": "390x2398 vs 390x2398",
+    "pass": true,
+    "note": ""
+  },
+  {
+    "name": "admin-live",
+    "path": "/admin/live",
+    "as": "admin",
+    "pct": 0.19652160588415568,
+    "sizes": "390x2008 vs 390x2008",
+    "pass": true,
+    "note": ""
+  }
+]

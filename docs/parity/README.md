@@ -10,7 +10,7 @@ screenshot if any flag text is still visible); Next.js dev indicator hidden; ord
 configured admin email shown as parity.admin@example.com; the parity customer's orders are reset on both sides before a full run;
 magenta boxes are masks over volatile data (timestamps, IPs) listed per route.
 
-Desktop 1280x800: **36 / 37 pass**
+Desktop 1280x800: **36 / 37 pass** · Mobile 390x844: **36 / 37 pass**
 
 ## Accepted deviations
 
@@ -19,6 +19,7 @@ Only pages where the OopsSec page itself is the vulnerability may differ.
 | Viewport | Route | Diff | Reason |
 |---|---|---|---|
 | desktop | `/login` | 3.18% | OopsSec's login card prints a demo customer's email and plaintext password (hardcoded credentials, the entry point of its brute-force / weak-hashing challenges). RealSec omits that box; the rest of the card is identical. |
+| mobile | `/login` | 6.30% | OopsSec's login card prints a demo customer's email and plaintext password (hardcoded credentials, the entry point of its brute-force / weak-hashing challenges). RealSec omits that box; the rest of the card is identical. |
 
 ## Desktop (1280x800)
 
@@ -38,7 +39,7 @@ Only pages where the OopsSec page itself is the vulnerability may differ.
 | [live](live/) | `/live` | anon | 0.02% | PASS |  |
 | [login](login/) | `/login` | anon | 3.18% | DEVIATION |  |
 | [signup](signup/) | `/signup` | anon | 0.02% | PASS |  |
-| [forgot-password](forgot-password/) | `/login/forgot-password` | anon | 0.11% | PASS |  |
+| [forgot-password](forgot-password/) | `/login/forgot-password` | anon | 0.10% | PASS |  |
 | [reset-password](reset-password/) | `/login/reset-password` | anon | 0.03% | PASS |  |
 | [not-found](not-found/) | `/this-page-does-not-exist` | anon | 0.03% | PASS |  |
 | [cart-empty](cart-empty/) | `/cart` | customer | 0.02% | PASS |  |
@@ -51,16 +52,58 @@ Only pages where the OopsSec page itself is the vulnerability may differ.
 | [wishlists](wishlists/) | `/wishlists` | customer | 0.02% | PASS |  |
 | [gift-cards-signed-in](gift-cards-signed-in/) | `/gift-cards` | customer | 0.02% | PASS |  |
 | [redeem-signed-in](redeem-signed-in/) | `/checkout/redeem` | customer | 0.02% | PASS |  |
-| [profile](profile/) | `/profile` | customer | 0.07% | PASS |  |
+| [profile](profile/) | `/profile` | customer | 0.06% | PASS |  |
 | [profile-gift-cards](profile-gift-cards/) | `/profile/gift-cards` | customer | 0.02% | PASS |  |
 | [admin-as-customer](admin-as-customer/) | `/admin` | customer | 0.02% | PASS | non-admin sees Access Denied |
 | [admin](admin/) | `/admin` | admin | 0.02% | PASS |  |
 | [admin-products](admin-products/) | `/admin/products` | admin | 0.02% | PASS |  |
 | [admin-analytics](admin-analytics/) | `/admin/analytics` | admin | 0.02% | PASS |  |
 | [admin-documents](admin-documents/) | `/admin/documents` | admin | 0.02% | PASS |  |
-| [admin-reviews](admin-reviews/) | `/admin/reviews` | admin | 0.73% | PASS |  |
+| [admin-reviews](admin-reviews/) | `/admin/reviews` | admin | 0.02% | PASS | mask: review dates (fixed text, then masked) |
 | [admin-suppliers](admin-suppliers/) | `/admin/suppliers` | admin | 0.02% | PASS |  |
 | [admin-live](admin-live/) | `/admin/live` | admin | 0.05% | PASS |  |
+
+## Mobile (390x844)
+
+| Route | Path | Session | Diff | Result | Notes |
+|---|---|---|---|---|---|
+| [home](mobile-home/) | `/` | anon | 0.05% | PASS |  |
+| [about](mobile-about/) | `/about` | anon | 0.07% | PASS |  |
+| [contact](mobile-contact/) | `/contact` | anon | 0.08% | PASS |  |
+| [terms](mobile-terms/) | `/terms` | anon | 0.06% | PASS |  |
+| [product-detail](mobile-product-detail/) | `/products/[first]` | anon | 0.38% | PASS |  |
+| [product-search](mobile-product-search/) | `/products/search` | anon | 0.15% | PASS |  |
+| [product-search-results](mobile-product-search-results/) | `/products/search?q=fresh` | anon | 0.08% | PASS |  |
+| [gift-cards](mobile-gift-cards/) | `/gift-cards` | anon | 0.12% | PASS |  |
+| [redeem](mobile-redeem/) | `/checkout/redeem` | anon | 0.16% | PASS |  |
+| [support](mobile-support/) | `/support` | anon | 0.11% | PASS |  |
+| [ai-assistant](mobile-ai-assistant/) | `/support/ai-assistant` | anon | 0.12% | PASS |  |
+| [live](mobile-live/) | `/live` | anon | 0.16% | PASS |  |
+| [login](mobile-login/) | `/login` | anon | 6.30% | DEVIATION |  |
+| [signup](mobile-signup/) | `/signup` | anon | 0.19% | PASS |  |
+| [forgot-password](mobile-forgot-password/) | `/login/forgot-password` | anon | 0.42% | PASS |  |
+| [reset-password](mobile-reset-password/) | `/login/reset-password` | anon | 0.17% | PASS |  |
+| [not-found](mobile-not-found/) | `/this-page-does-not-exist` | anon | 0.19% | PASS |  |
+| [cart-empty](mobile-cart-empty/) | `/cart` | customer | 0.15% | PASS |  |
+| [home-signed-in](mobile-home-signed-in/) | `/` | customer | 0.05% | PASS |  |
+| [product-detail-signed-in](mobile-product-detail-signed-in/) | `/products/[first]` | customer | 0.38% | PASS |  |
+| [cart-with-item](mobile-cart-with-item/) | `product → Add to Cart → /cart` | customer | 0.34% | PASS |  |
+| [checkout](mobile-checkout/) | `/checkout` | customer | 0.14% | PASS |  |
+| [order-confirmation](mobile-order-confirmation/) | `/checkout` | customer | 0.11% | PASS |  |
+| [my-orders](mobile-my-orders/) | `/orders/search` | customer | 0.16% | PASS |  |
+| [wishlists](mobile-wishlists/) | `/wishlists` | customer | 0.15% | PASS |  |
+| [gift-cards-signed-in](mobile-gift-cards-signed-in/) | `/gift-cards` | customer | 0.11% | PASS |  |
+| [redeem-signed-in](mobile-redeem-signed-in/) | `/checkout/redeem` | customer | 0.16% | PASS |  |
+| [profile](mobile-profile/) | `/profile` | customer | 0.21% | PASS |  |
+| [profile-gift-cards](mobile-profile-gift-cards/) | `/profile/gift-cards` | customer | 0.15% | PASS |  |
+| [admin-as-customer](mobile-admin-as-customer/) | `/admin` | customer | 0.16% | PASS | non-admin sees Access Denied |
+| [admin](mobile-admin/) | `/admin` | admin | 0.10% | PASS |  |
+| [admin-products](mobile-admin-products/) | `/admin/products` | admin | 0.05% | PASS |  |
+| [admin-analytics](mobile-admin-analytics/) | `/admin/analytics` | admin | 0.04% | PASS |  |
+| [admin-documents](mobile-admin-documents/) | `/admin/documents` | admin | 0.18% | PASS |  |
+| [admin-reviews](mobile-admin-reviews/) | `/admin/reviews` | admin | 0.10% | PASS | mask: review dates (fixed text, then masked) |
+| [admin-suppliers](mobile-admin-suppliers/) | `/admin/suppliers` | admin | 0.12% | PASS |  |
+| [admin-live](mobile-admin-live/) | `/admin/live` | admin | 0.20% | PASS |  |
 
 ## Other intentional differences
 
