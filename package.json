@@ -108,6 +108,7 @@
     "@types/node": "^24.15.0",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "convex-test": "^0.0.76",
     "eslint": "^9.39.4",
     "eslint-config-next": "^16.4.6",
     "pixelmatch": "^8.0.0",

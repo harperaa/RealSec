@@ -110,7 +110,8 @@
   --color-secondary-800: #065f46;
   --color-secondary-900: #064e3b;
   --color-secondary-950: #022c22;
-  --font-mono: var(--font-mono);
+  /* Tailwind's default monospace stack (was a self-reference that fell back to Poppins). */
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
   --font-serif: var(--font-serif);
 
   --radius-sm: calc(var(--radius) - 4px);

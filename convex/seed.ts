@@ -39,6 +39,27 @@ async function productIds(ctx: MutationCtx): Promise<Id<"products">[]> {
   return rows.map((r) => r._id);
 }
 
+/**
+ * Insert seed reviews that are missing (matched on author + content) and
+ * stamp every seed review `rank` ms before a shared base, so newest-first
+ * lists show them in the reference store's order.
+ */
+async function upsertSeedReviews(
+  ctx: MutationCtx,
+  ids: Id<"products">[],
+  rows: [rank: number, productIdx: number, content: string, author: string, authorUserId?: Id<"users">][],
+) {
+  const base = Date.now();
+  for (const [rank, idx, content, author, authorUserId] of rows) {
+    const createdAt = base - rank;
+    const existing = (
+      await ctx.db.query("reviews").withIndex("byAuthor", (q) => q.eq("author", author)).take(200)
+    ).find((r) => r.content === content);
+    if (existing) await ctx.db.patch(existing._id, { createdAt });
+    else await ctx.db.insert("reviews", { productId: ids[idx], content, author, createdAt, ...(authorUserId && { authorUserId }) });
+  }
+}
+
 function randomHex(n: number): string {
   // Seed-time only value that is never returned to clients.
   const b = new Uint8Array(n);
@@ -56,19 +77,20 @@ export const catalog = internalMutation({
       }
     }
     const ids = await productIds(ctx);
-    if ((await ctx.db.query("reviews").first()) === null) {
-      const t = Date.now();
-      const anon: [number, string, string][] = [
-        [2, "Good product, but could be better.", "anonymous"],
-        [2, "This product sucks!", "anonymous"],
-        [0, "For those who come after.", "Gustave"],
-        [1, "When one falls, we continue.", "Maelle"],
-        [2, "Do you want to fly?", "Esquie"],
-      ];
-      for (const [k, [idx, content, author]] of anon.entries()) {
-        await ctx.db.insert("reviews", { productId: ids[idx], content, author, createdAt: t - (anon.length - k) * 1000 });
-      }
-    }
+    // Ranks 10+ follow the demo customers' reviews (ranks 0-3, seed:demoUsers).
+    await upsertSeedReviews(ctx, ids, [
+      [10, 2, "Good product, but could be better.", "anonymous"],
+      [11, 2, "This product sucks!", "anonymous"],
+      [
+        12,
+        2,
+        "Heard the devs left some old flags lying around at the root... files that say exactly what they are. Classic mistake!",
+        "Mr. Robot",
+      ],
+      [13, 0, "For those who come after.", "Gustave"],
+      [14, 1, "When one falls, we continue.", "Maelle"],
+      [15, 2, "Do you want to fly?", "Esquie"],
+    ]);
     const coupon = await ctx.db.query("coupons").withIndex("byCode", (q) => q.eq("code", "FLASHSALE")).unique();
     if (coupon) await ctx.db.patch(coupon._id, { usedCount: 0 });
     else await ctx.db.insert("coupons", { code: "FLASHSALE", discount: 0.5, maxUses: 1, usedCount: 0 });
@@ -146,20 +168,13 @@ export const demoUsers = internalMutation({
       address: { street: "Friedrichstraße 123", city: "Berlin", state: "Berlin", zipCode: "10117", country: "Germany" },
     });
 
-    // Named reviews (authored by the demo accounts).
-    const named = await ctx.db.query("reviews").withIndex("byAuthor", (q) => q.eq("author", alice.email)).first();
-    if (!named) {
-      const t = Date.now() - 3_600_000;
-      const rows: [number, string, string, Id<"users">][] = [
-        [0, "Great product! Highly recommend it.", alice.email, aliceId],
-        [0, "Excellent quality and fast delivery.", bob.email, bobId],
-        [1, "Amazing value for money. Will buy again!", alice.email, aliceId],
-        [2, "Perfect for my needs. Very satisfied!", bob.email, bobId],
-      ];
-      for (const [k, [idx, content, author, uid]] of rows.entries()) {
-        await ctx.db.insert("reviews", { productId: ids[idx], content, author, authorUserId: uid, createdAt: t + k });
-      }
-    }
+    // Named reviews (authored by the demo accounts), newest first as in the reference.
+    await upsertSeedReviews(ctx, ids, [
+      [0, 0, "Great product! Highly recommend it.", alice.email, aliceId],
+      [1, 0, "Excellent quality and fast delivery.", bob.email, bobId],
+      [2, 1, "Amazing value for money. Will buy again!", alice.email, aliceId],
+      [3, 2, "Perfect for my needs. Very satisfied!", bob.email, bobId],
+    ]);
 
     // Bob's orders ORD-001..003.
     const bobUser = await ctx.db.get(bobId);
@@ -212,5 +227,28 @@ export const demoUsers = internalMutation({
     await wishlist(bobId, "Weekend Groceries", [1, 5, 7, 11]);
 
     return { aliceId, bobId };
+  },
+});
+
+/**
+ * Parity tooling: delete a parity test user's orders so the visual comparison
+ * starts from the same order history as the reference. Internal only, and
+ * refuses anything but `parity.<name>@example.com`.
+ */
+export const resetParityOrders = internalMutation({
+  args: { email: v.string() },
+  handler: async (ctx, { email }) => {
+    if (!/^parity\.[a-z]+@example\.com$/.test(email)) throw new Error("Only parity users can be reset");
+    const user = await ctx.db.query("users").withIndex("byEmail", (q) => q.eq("email", email)).first();
+    if (!user) return { deleted: 0 };
+    const orders = await ctx.db.query("orders").withIndex("byUser", (q) => q.eq("userId", user._id)).take(500);
+    for (const order of orders) {
+      const items = await ctx.db.query("orderItems").withIndex("byOrder", (q) => q.eq("orderId", order._id)).take(500);
+      for (const item of items) await ctx.db.delete(item._id);
+      const shares = await ctx.db.query("orderShares").withIndex("byOrder", (q) => q.eq("orderId", order._id)).take(500);
+      for (const share of shares) await ctx.db.delete(share._id);
+      await ctx.db.delete(order._id);
+    }
+    return { deleted: orders.length };
   },
 });

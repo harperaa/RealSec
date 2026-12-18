@@ -260,16 +260,9 @@ export default function ProfileClient() {
                 </div>
               </div>
 
-              {profile.address && (
-                <div>
-                  <label className={LABEL_CLASS}>Address</label>
-                  <p className={VALUE_CLASS}>
-                    {profile.address.street}, {profile.address.city},{" "}
-                    {profile.address.state} {profile.address.zipCode},{" "}
-                    {profile.address.country}
-                  </p>
-                </div>
-              )}
+              {/* OopsSec's profile endpoint never returns an address, so its
+                  Address row never renders; RealSec matches what users saw.
+                  The address is shown at checkout and in the data export. */}
 
               {profile.displayName && (
                 <div>
