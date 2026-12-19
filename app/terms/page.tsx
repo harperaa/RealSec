@@ -7,6 +7,7 @@ import {
   REALSEC_LICENSE_URL,
   REALSEC_REPO,
   REALSEC_SECURITY_URL,
+  SECURE_VIBE_OS_URL,
 } from "@/lib/config";
 
 export const metadata = {
@@ -88,7 +89,16 @@ export default function Terms() {
                     Security Scorecard
                   </Link>
                   . Blue is RealSec; green is the OopsSec reference. RealSec is
-                  built with Secure Vibe Coding OS.
+                  built with{" "}
+                  <a
+                    href={SECURE_VIBE_OS_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={LINK}
+                  >
+                    Secure Vibe Coding OS
+                  </a>
+                  .
                 </p>
               </div>
             </div>

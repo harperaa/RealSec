@@ -15,6 +15,10 @@ export const REALSEC_CHANGELOG_URL = `${REALSEC_REPO}/blob/main/CHANGELOG.md`;
 export const REALSEC_LICENSE_URL = `${REALSEC_REPO}/blob/main/LICENSE`;
 export const REALSEC_SECURITY_URL = `${REALSEC_REPO}/security/advisories`;
 
+// The public Secure Vibe Coding OS repo this app is built with. Every
+// user-visible prose mention of "Secure Vibe Coding OS" links here.
+export const SECURE_VIBE_OS_URL = "https://github.com/harperaa/secure-vibe-coding-OS";
+
 // Upstream OopsSec Store — credit/reference links only.
 const DOCS_SITE_URL = "https://koadt.github.io/oss-oopssec-store";
 export const DOCS_ROADMAP_URL = `${DOCS_SITE_URL}/roadmap`;

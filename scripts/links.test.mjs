@@ -72,6 +72,54 @@ test("the contact page points at the RealSec repo, not upstream", () => {
   assert.ok(!/GITHUB_REPO/.test(contact), "contact must not reference the upstream GITHUB_REPO");
 });
 
+test("every user-visible 'Secure Vibe Coding OS' prose mention links to the public OS repo", () => {
+  const config = read("lib/config.ts");
+  assert.match(
+    config,
+    /SECURE_VIBE_OS_URL\s*=\s*"https:\/\/github\.com\/harperaa\/secure-vibe-coding-OS"/,
+    "SECURE_VIBE_OS_URL constant points at the public OS repo",
+  );
+
+  const OS = /secure[ -]vibe[ -]coding[ -]os/i;
+  // metadata/OG description strings cannot carry a hyperlink — exclude them.
+  const UNLINKABLE = new Set(["app/layout.tsx"]);
+
+  // Walk app/**/*.tsx; any file whose PROSE names the OS must also link it
+  // (via the shared constant).
+  const walk = (dir) => {
+    const out = [];
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) out.push(...walk(p));
+      else if (e.name.endsWith(".tsx")) out.push(p);
+    }
+    return out;
+  };
+  const appDir = path.join(ROOT, "app");
+  let checked = 0;
+  for (const abs of walk(appDir)) {
+    const rel = path.relative(ROOT, abs);
+    if (UNLINKABLE.has(rel)) continue;
+    const src = fs.readFileSync(abs, "utf8");
+    if (!OS.test(src)) continue;
+    checked += 1;
+    assert.ok(
+      /SECURE_VIBE_OS_URL/.test(src),
+      `${rel} names Secure Vibe Coding OS in prose but does not link it via SECURE_VIBE_OS_URL`,
+    );
+  }
+  assert.ok(checked >= 1, "expected at least one page to name + link Secure Vibe Coding OS (terms)");
+
+  // README links it as markdown at least once.
+  const readme = read("README.md");
+  assert.ok(OS.test(readme), "README should name Secure Vibe Coding OS");
+  assert.match(
+    readme,
+    /\]\(https:\/\/github\.com\/harperaa\/secure-vibe-coding-OS\)/,
+    "README must link Secure Vibe Coding OS to the public repo",
+  );
+});
+
 test("the only remaining upstream OopsSec links are deliberate credits", () => {
   // Footer keeps the Insecure Reference credit; Terms keeps the attribution.
   const footer = read("app/components/Footer.tsx");
