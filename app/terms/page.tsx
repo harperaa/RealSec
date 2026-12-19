@@ -1,10 +1,27 @@
+import Link from "next/link";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import PageHero from "../components/PageHero";
-import { GITHUB_REPO } from "@/lib/config";
+import {
+  GITHUB_REPO,
+  REALSEC_LICENSE_URL,
+  REALSEC_REPO,
+  REALSEC_SECURITY_URL,
+} from "@/lib/config";
 
-// Static content kept verbatim from the OopsSec Store for visual parity. The
-// copy describes the original training project, not RealSec (see docs/port-map.md).
+export const metadata = {
+  title: "Terms of Service — RealSec Store",
+  description:
+    "RealSec Store is a more secure e-commerce demo for web security training. How it relates to the deliberately insecure OopsSec Store, acceptable use, and the MIT license.",
+};
+
+const LINK =
+  "font-medium text-primary-600 underline-offset-2 hover:underline dark:text-primary-400";
+const CARD =
+  "rounded-2xl border border-slate-200 bg-slate-50 p-8 dark:border-slate-800 dark:bg-slate-800/50";
+const H2 = "mb-6 text-2xl font-bold text-slate-900 dark:text-slate-100";
+const PROSE = "space-y-4 text-slate-700 dark:text-slate-300";
+
 export default function Terms() {
   return (
     <div className="flex min-h-screen flex-col bg-white dark:bg-slate-900">
@@ -12,159 +29,194 @@ export default function Terms() {
       <main className="flex-1">
         <PageHero
           title="Terms of Service"
-          subtitle="Important information about the use of this application"
+          subtitle="What RealSec Store is, how to use it, and the license it ships under"
         />
 
         <section className="container mx-auto px-4 py-16">
           <div className="mx-auto max-w-4xl space-y-12">
-            <div className="rounded-2xl border border-red-200 bg-red-50 p-8 dark:border-red-800/50 dark:bg-red-900/20">
-              <div className="mb-6 flex items-center gap-3">
-                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-red-100 dark:bg-red-900/30">
-                  <svg
-                    className="h-6 w-6 text-red-600 dark:text-red-400"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              Plain-language terms for a demo site. This is not legal advice and
+              creates no formal agreement.
+            </p>
+
+            {/* What it is */}
+            <div className={CARD}>
+              <h2 className={H2}>What this is</h2>
+              <div className={PROSE}>
+                <p className="leading-relaxed">
+                  RealSec Store is a <strong>more secure</strong> e-commerce
+                  application built for modern web security training and
+                  education. It is a demonstration, not a real shop: there are no
+                  real orders, payments or fulfilment, and it runs on seeded demo
+                  accounts and sample data only.
+                </p>
+                <p className="leading-relaxed">
+                  Please do not enter real personal information or real payment
+                  details anywhere on this site. Use the provided demo accounts.
+                </p>
+              </div>
+            </div>
+
+            {/* The insecure reference */}
+            <div className={CARD}>
+              <h2 className={H2}>The insecure reference it is ported from</h2>
+              <div className={PROSE}>
+                <p className="leading-relaxed">
+                  RealSec is a secure port of the{" "}
+                  <a
+                    href={GITHUB_REPO}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={LINK}
                   >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-                    />
-                  </svg>
-                </div>
-                <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
-                  Educational Purpose Only
-                </h2>
-              </div>
-              <div className="space-y-4 text-slate-700 dark:text-slate-300">
-                <p className="text-lg font-semibold">
-                  This project is provided solely for educational purposes and
-                  must not be deployed in a production environment.
+                    OSS OopsSec Store
+                  </a>
+                  , an excellent, deliberately vulnerable training project built
+                  for learning how to <em>attack</em> web applications. The two
+                  complement each other: you learn an attack against OopsSec,
+                  then see here how the same attack is stopped and which control
+                  stops it.
                 </p>
                 <p className="leading-relaxed">
-                  This application contains intentional security vulnerabilities
-                  designed for educational and training purposes. It is intended
-                  to help developers, security professionals, and students learn
-                  about common web security issues, understand how
-                  vulnerabilities can be exploited, and develop skills in secure
-                  coding practices.
+                  They share the same storefront and features. The difference is
+                  the security posture: on RealSec each of the 38 OopsSec
+                  challenges is either refused by a control or the vulnerable
+                  surface does not exist. The evidence — the exact requests,
+                  responses and the control that stops each attack — is published
+                  on the{" "}
+                  <Link href="/security/scorecard" className={LINK}>
+                    Security Scorecard
+                  </Link>
+                  . Blue is RealSec; green is the OopsSec reference. RealSec is
+                  built with Secure Vibe Coding OS.
                 </p>
               </div>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-8 dark:border-slate-800 dark:bg-slate-800/50">
-              <h2 className="mb-6 text-2xl font-bold text-slate-900 dark:text-slate-100">
-                Safety Warnings
-              </h2>
-              <div className="space-y-4 text-slate-700 dark:text-slate-300">
+            {/* Features */}
+            <div className={CARD}>
+              <h2 className={H2}>What it does</h2>
+              <div className={PROSE}>
+                <p className="leading-relaxed">Store features (demo):</p>
+                <ul className="ml-6 list-disc space-y-2">
+                  <li>Product catalogue, cart and a simulated checkout</li>
+                  <li>Accounts and sign-in, with seeded demo users</li>
+                  <li>Support pages and an AI assistant</li>
+                  <li>An admin panel and a partner-API marketing page</li>
+                </ul>
                 <p className="leading-relaxed">
-                  RealSec Store ships with real, exploitable vulnerabilities.
-                  Never:
+                  Security features and controls (as implemented and evidenced on
+                  the scorecard):
                 </p>
                 <ul className="ml-6 list-disc space-y-2">
                   <li>
-                    Deploy it to production or expose it on a public-facing
-                    server
+                    Authentication and session handling through Clerk (hashed
+                    passwords, lockout), with authorization checked server-side
                   </li>
-                  <li>Run it anywhere unauthorized users could reach it</li>
-                  <li>Feed it real user data or sensitive information</li>
+                  <li>CSRF protection, rate limiting and security headers</li>
                   <li>
-                    Strip the security warnings and run it as a production
-                    system
+                    Input validation and output escaping against injection and
+                    XSS
                   </li>
-                </ul>
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-8 dark:border-slate-800 dark:bg-slate-800/50">
-              <h2 className="mb-6 text-2xl font-bold text-slate-900 dark:text-slate-100">
-                Disclaimer of Liability
-              </h2>
-              <div className="space-y-4 text-slate-700 dark:text-slate-300">
-                <p className="leading-relaxed">
-                  The authors, contributors, and maintainers of this project
-                  expressly disclaim all liability for any damages, losses, or
-                  consequences arising from the use, misuse, or deployment of
-                  this application.
-                </p>
-                <p className="leading-relaxed">
-                  By using this application, you acknowledge and agree that:
-                </p>
-                <ul className="ml-6 list-disc space-y-2">
+                  <li>Secret handling that keeps credentials out of the app bundle</li>
                   <li>
-                    This application is provided &quot;as is&quot; without any
-                    warranties or guarantees of any kind
-                  </li>
-                  <li>
-                    The authors and contributors are not responsible for any
-                    security breaches, data loss, or other damages that may
-                    result from using this application
-                  </li>
-                  <li>
-                    You assume full responsibility for any consequences of
-                    deploying or using this application
-                  </li>
-                  <li>
-                    You will not hold the authors, contributors, or maintainers
-                    liable for any direct, indirect, incidental, special, or
-                    consequential damages
+                    Security event logging viewable in the in-app SIEM / security
+                    dashboard
                   </li>
                 </ul>
                 <p className="leading-relaxed">
-                  If you choose to deploy this application despite these
-                  warnings, you do so entirely at your own risk and without any
-                  recourse to the project maintainers or contributors.
+                  &quot;More secure&quot; means measurably hardened against the 38
+                  documented OopsSec attacks, as shown on the scorecard — not a
+                  guarantee. The software is provided &quot;as is&quot;, without
+                  warranties of any kind.
                 </p>
               </div>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-8 dark:border-slate-800 dark:bg-slate-800/50">
-              <h2 className="mb-6 text-2xl font-bold text-slate-900 dark:text-slate-100">
-                Where to Run It
-              </h2>
-              <div className="space-y-4 text-slate-700 dark:text-slate-300">
-                <p className="leading-relaxed">Run it only in:</p>
-                <ul className="ml-6 list-disc space-y-2">
-                  <li>
-                    Isolated local development environments on your personal
-                    machine
-                  </li>
-                  <li>
-                    Controlled training labs with proper network isolation and
-                    access controls
-                  </li>
-                  <li>
-                    Private networks that are not accessible from the public
-                    internet
-                  </li>
-                  <li>
-                    Educational institutions with appropriate security measures
-                    and supervision
-                  </li>
-                </ul>
+            {/* Acceptable use */}
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-8 dark:border-amber-800/50 dark:bg-amber-900/20">
+              <h2 className={H2}>Acceptable use</h2>
+              <div className={PROSE}>
+                <p className="leading-relaxed">
+                  This public demo is <strong>not</strong> an open pentest target.
+                  Please do not run automated scanners, exploit attempts or
+                  denial-of-service traffic against the hosted site.
+                </p>
+                <p className="leading-relaxed">
+                  To practise attacks, run both stores locally from the source.
+                  Clone the{" "}
+                  <a
+                    href={REALSEC_REPO}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={LINK}
+                  >
+                    RealSec repository
+                  </a>{" "}
+                  and the{" "}
+                  <a
+                    href={GITHUB_REPO}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={LINK}
+                  >
+                    OopsSec reference
+                  </a>
+                  , and attack your own local copies — where you can compare the
+                  vulnerable and the hardened behaviour side by side.
+                </p>
               </div>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-8 dark:border-slate-800 dark:bg-slate-800/50">
-              <h2 className="mb-6 text-2xl font-bold text-slate-900 dark:text-slate-100">
-                License
-              </h2>
-              <div className="space-y-4 text-slate-700 dark:text-slate-300">
+            {/* Reporting */}
+            <div className={CARD}>
+              <h2 className={H2}>Reporting a security issue</h2>
+              <div className={PROSE}>
                 <p className="leading-relaxed">
-                  RealSec Store is released under the MIT License. It lets you
-                  use, copy, modify, redistribute and sell the code, commercial
-                  training included, as long as the copyright notice and license
-                  text stay with every copy. The warnings above are safety
-                  advice and add no conditions to that license.
+                  If you find a security issue in RealSec itself, please report it
+                  privately through GitHub rather than opening a public issue. Use
+                  the repository&apos;s{" "}
+                  <a
+                    href={REALSEC_SECURITY_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={LINK}
+                  >
+                    security advisories
+                  </a>{" "}
+                  (&quot;Report a vulnerability&quot;), as described in the
+                  repository&apos;s <code>SECURITY.md</code>.
+                </p>
+              </div>
+            </div>
+
+            {/* License + attribution */}
+            <div className={CARD}>
+              <h2 className={H2}>Attribution and license</h2>
+              <div className={PROSE}>
+                <p className="leading-relaxed">
+                  RealSec Store is released under the MIT License and is a derived
+                  work of the{" "}
+                  <a
+                    href={GITHUB_REPO}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={LINK}
+                  >
+                    OopsSec Store
+                  </a>
+                  , which is also MIT-licensed. Upstream&apos;s copyright notice is
+                  preserved alongside RealSec&apos;s in the license file. The MIT
+                  License lets you use, copy, modify, redistribute and sell the
+                  code, commercial training included, as long as the copyright
+                  notices and license text stay with every copy.
                 </p>
                 <p className="leading-relaxed">
                   <a
-                    href={`${GITHUB_REPO}/blob/main/LICENSE`}
+                    href={REALSEC_LICENSE_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="font-medium text-primary-600 underline-offset-2 hover:underline dark:text-primary-400"
+                    className={LINK}
                   >
                     Read the full license
                   </a>

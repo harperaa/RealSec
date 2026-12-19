@@ -1,11 +1,12 @@
 import Link from "next/link";
 import packageJson from "../../package.json";
-import { DOCS_ROADMAP_URL, GITHUB_REPO } from "@/lib/config";
-
-// This app's own repo (public as of this release). GITHUB_REPO stays pointed at
-// the UPSTREAM public OopsSec repo, which other pages cross-reference and the
-// "Insecure Reference" column below links to.
-const REALSEC_REPO = "https://github.com/harperaa/RealSec";
+import {
+  DOCS_ROADMAP_URL,
+  GITHUB_REPO,
+  REALSEC_CHANGELOG_URL,
+  REALSEC_LICENSE_URL,
+  REALSEC_REPO,
+} from "@/lib/config";
 
 type FooterLink = {
   label: string;
@@ -126,7 +127,7 @@ export default function Footer() {
             </p>
             <div className="flex gap-6 text-sm">
               <a
-                href={`${GITHUB_REPO}/blob/main/CHANGELOG.md`}
+                href={REALSEC_CHANGELOG_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 className={LINK_CLASS}
@@ -137,7 +138,7 @@ export default function Footer() {
                 Terms of Service
               </Link>
               <a
-                href={`${GITHUB_REPO}/blob/main/LICENSE`}
+                href={REALSEC_LICENSE_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 className={LINK_CLASS}
