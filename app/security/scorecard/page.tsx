@@ -249,7 +249,9 @@ function TestScripts({ blocks }: { blocks: TestScriptBlock[] }) {
     <details className="rounded border border-sky-500/20 bg-sky-500/[0.04]">
       <summary className="cursor-pointer list-none px-3 py-2 text-[11px] font-semibold text-sky-300 hover:bg-sky-500/[0.06]">
         Test script{blocks.length > 1 ? ` (${blocks.length})` : ""}
-        <span className="ml-2 font-normal text-slate-500">— the real test file{blocks.length > 1 ? "s" : ""} for this row</span>
+        <span className="ml-2 font-normal break-all text-slate-500">
+          — {Array.from(new Set(blocks.map((b) => b.file))).join(", ")}
+        </span>
       </summary>
       <div className="space-y-2 px-3 pb-3">
         {blocks.map((b, i) => (
@@ -425,20 +427,18 @@ function Row({ c }: { c: Challenge }) {
           <span className="text-slate-500">RealSec control: </span>
           {c.control}
         </div>
-        <div className="text-slate-500">
-          <span>Verified by </span>
-          <code className="text-cyan-400">{c.test}</code>
-          <span> · </span>
-          <a href={c.writeup} target="_blank" rel="noopener noreferrer" className="text-cyan-400 hover:text-cyan-300">
-            challenge writeup ↗
-          </a>
-        </div>
 
         {snippet ? <ControlSnippet snippet={snippet} /> : null}
 
         {siem ? <SiemSection siem={siem} n={c.n} /> : null}
 
         {testScripts ? <TestScripts blocks={testScripts} /> : null}
+
+        <div className="text-slate-500">
+          <a href={c.writeup} target="_blank" rel="noopener noreferrer" className="text-cyan-400 hover:text-cyan-300">
+            challenge writeup ↗
+          </a>
+        </div>
       </div>
     </details>
   );
