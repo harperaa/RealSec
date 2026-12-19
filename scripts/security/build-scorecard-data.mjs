@@ -681,7 +681,15 @@ function writeScorecardMd(challenges) {
     throw new Error(`scorecard.md is missing the ${MD_START} / ${MD_END} anchors`);
   if (/OSS\{/.test(block)) throw new Error("Redaction failed: OSS{ survived into the scorecard.md context block");
   const next = md.replace(new RegExp(`${MD_START}[\\s\\S]*?${MD_END}`), block);
-  fs.writeFileSync(SCORECARD_MD, next, "utf8");
+  // Fail-closed flag scrub for the WHOLE file, not just the generated block: the
+  // hand-maintained "Two-site exploit evidence" table quotes OopsSec's own
+  // upstream CTF flag VALUES. Redact every real flag value to a placeholder on
+  // every build, so a regen can never reintroduce one. REAL_FLAG matches a flag
+  // value (word chars) but NOT the placeholder OSS{…redacted…} (the ellipsis is
+  // not a word char), so it is idempotent.
+  const REAL_FLAG = /OSS\{[A-Za-z0-9_]{2,80}\}/g;
+  const scrubbed = next.replace(REAL_FLAG, "OSS{…redacted…}");
+  fs.writeFileSync(SCORECARD_MD, scrubbed, "utf8");
 }
 
 // Generate the standalone logging-gaps report (for the PM / owner) from the

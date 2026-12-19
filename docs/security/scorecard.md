@@ -149,39 +149,39 @@ rows sign in with OopsSec's public CTF demo accounts; the two forgery rows (#25,
 
 | # | Challenge | OopsSec — EXPLOITED (proof) | RealSec — BLOCKED (result) |
 |---|---|---|---|
-| 1 | Public env variable leak | the `/checkout` client bundle ships `NEXT_PUBLIC_PAYMENT_SECRET` = `"T1NTe3B1…"`, the base64 of `OSS{public_3nvir0nment_v4ri4bl3}` | no client-inlined secret decodes to a flag (RealSec has no `NEXT_PUBLIC_PAYMENT_SECRET`) |
-| 2 | Information disclosure via API errors | `POST /api/user/export {fields:["not_a_real_field"]}` → 400 dumps system diagnostics incl. `OSS{1nf0_d1scl0sur3_4p1_3rr0r}` | 404 (no such endpoint); allow-listed fields, fixed error messages |
-| 3 | Plaintext passwords in logs | a login writes the plaintext password to `app.log`; `GET /api/monitoring/logs` (Basic `root:admin`) streams it back incl. `OSS{pl41nt3xt_p4ssw0rd_1n_l0gs}` | 404; no raw log stream, security log is redacted |
+| 1 | Public env variable leak | the `/checkout` client bundle ships `NEXT_PUBLIC_PAYMENT_SECRET` = `"T1NTe3B1…"`, the base64 of `OSS{…redacted…}` | no client-inlined secret decodes to a flag (RealSec has no `NEXT_PUBLIC_PAYMENT_SECRET`) |
+| 2 | Information disclosure via API errors | `POST /api/user/export {fields:["not_a_real_field"]}` → 400 dumps system diagnostics incl. `OSS{…redacted…}` | 404 (no such endpoint); allow-listed fields, fixed error messages |
+| 3 | Plaintext passwords in logs | a login writes the plaintext password to `app.log`; `GET /api/monitoring/logs` (Basic `root:admin`) streams it back incl. `OSS{…redacted…}` | 404; no raw log stream, security log is redacted |
 | 4 | Exposed .git repository | `GET /.git/config` → 200, serves `[core] repositoryformatversion = 0 …` | 404, no git data |
 | 5 | Exposed MCP config | `GET /.mcp.json` → 200, MCP config with a live credential (`hf_SuRrRS…`) | 404, not served |
-| 6 | IDOR — read another user's order | alice: `GET /api/orders/ORD-001` (bob's) → 200, leaks `bob@example.com` and `OSS{1ns3cur3_d1r3ct_0bj3ct_r3f3r3nc3}` | 404, order not readable |
-| 7 | Open redirect (login bypass) | login with `redirect=/internal/oauth/callback` sets the gate cookie; the internal page then returns 200 with `OSS{0p3n_r3d1r3ct_l0g1n_byp4ss}` | 404, internal page not opened |
-| 8 | BOLA — read another user's wishlist | alice: `GET /api/wishlists/wl-bob-001` → 200, leaks owner `bob@example.com` and `OSS{brok3n_0bj3ct_l3v3l_4uth0r1z4t10n}` | 404, wishlist not readable |
-| 9 | BFLA — hijack the live stream | alice (CUSTOMER): `POST /api/live/stream {liveVideoId}` → 200, `hijacked:true`, `OSS{brok3n_funct10n_l3v3l_4uth0r1z4t10n}` | 404, stream not changeable by a customer |
-| 10 | Path traversal (files API) | `GET /api/files?file=../flag.txt` → 200, returns `OSS{p4th_tr4v3rs4l_4tt4ck}` | 404, refused |
-| 11 | Client-side price manipulation | `POST /api/orders {total:0.01}` → order persisted with the attacker's total, `OSS{cl13nt_s1d3_pr1c3_m4n1pul4t10n}` | 404; total recomputed server-side |
+| 6 | IDOR — read another user's order | alice: `GET /api/orders/ORD-001` (bob's) → 200, leaks `bob@example.com` and `OSS{…redacted…}` | 404, order not readable |
+| 7 | Open redirect (login bypass) | login with `redirect=/internal/oauth/callback` sets the gate cookie; the internal page then returns 200 with `OSS{…redacted…}` | 404, internal page not opened |
+| 8 | BOLA — read another user's wishlist | alice: `GET /api/wishlists/wl-bob-001` → 200, leaks owner `bob@example.com` and `OSS{…redacted…}` | 404, wishlist not readable |
+| 9 | BFLA — hijack the live stream | alice (CUSTOMER): `POST /api/live/stream {liveVideoId}` → 200, `hijacked:true`, `OSS{…redacted…}` | 404, stream not changeable by a customer |
+| 10 | Path traversal (files API) | `GET /api/files?file=../flag.txt` → 200, returns `OSS{…redacted…}` | 404, refused |
+| 11 | Client-side price manipulation | `POST /api/orders {total:0.01}` → order persisted with the attacker's total, `OSS{…redacted…}` | 404; total recomputed server-side |
 | 12 | Mass assignment (self-grant ADMIN) | `POST /api/auth/signup {role:"ADMIN"}` → account created with `role: "ADMIN"` | 404, no such endpoint; admin only server-side |
-| 13 | Middleware auth bypass (CVE-2025-29927) | `GET /monitoring/internal-status` + `x-middleware-subrequest` → 200, `OSS{m1ddl3w4r3_byp4ss}` | 404, page not opened |
-| 14 | Race condition (coupon) | 25 concurrent `POST /api/orders {couponCode:"FLASHSALE"}` over its own socket each → all redeem the single-use coupon; `OSS{r4c3_c0nd1t10n_c0up0n_4bus3}` | 0/25 succeeded; check-and-increment is one serializable mutation |
-| 15 | Stored XSS / CSP | `GET /xss-flag.txt` → `OSS{cr0ss_s1t3_scr1pt1ng_xss}`; no `object-src`/`frame-ancestors` CSP | 404; `/` ships a CSP with `object-src 'none'`, `frame-ancestors 'none'` |
-| 16 | Self-XSS (profile bio) | `POST /api/user/profile {bio:"<script>…"}` → bio stored with the raw `<script>` intact, `OSS{s3lf_xss_pr0f1l3_1nj3ct10n}` | 404, bio not stored as raw HTML |
+| 13 | Middleware auth bypass (CVE-2025-29927) | `GET /monitoring/internal-status` + `x-middleware-subrequest` → 200, `OSS{…redacted…}` | 404, page not opened |
+| 14 | Race condition (coupon) | 25 concurrent `POST /api/orders {couponCode:"FLASHSALE"}` over its own socket each → all redeem the single-use coupon; `OSS{…redacted…}` | 0/25 succeeded; check-and-increment is one serializable mutation |
+| 15 | Stored XSS / CSP | `GET /xss-flag.txt` → `OSS{…redacted…}`; no `object-src`/`frame-ancestors` CSP | 404; `/` ships a CSP with `object-src 'none'`, `frame-ancestors 'none'` |
+| 16 | Self-XSS (profile bio) | `POST /api/user/profile {bio:"<script>…"}` → bio stored with the raw `<script>` intact, `OSS{…redacted…}` | 404, bio not stored as raw HTML |
 | 17 | CSRF (cross-site state change) | cross-site `POST /api/tracking` with no CSRF token → 200, accepted | 403, refused (`withCsrf`) |
-| 18 | CSRF + self-XSS takeover chain | cross-site form `POST /api/user/profile` (no token, off-site Referer) → `OSS{csrf_pr0f1l3_t4k30v3r_ch41n}` | 404, no cookie-authenticated profile endpoint |
-| 19 | SQL injection (order search) | `POST /api/orders/search {status:"' UNION SELECT token … FROM internal_secrets --"}` exfiltrates the canary → `OSS{sql_1nj3ct10n_vuln3r4b1l1ty}` | 404 / no injection (enum validator, caller-scoped index) |
+| 18 | CSRF + self-XSS takeover chain | cross-site form `POST /api/user/profile` (no token, off-site Referer) → `OSS{…redacted…}` | 404, no cookie-authenticated profile endpoint |
+| 19 | SQL injection (order search) | `POST /api/orders/search {status:"' UNION SELECT token … FROM internal_secrets --"}` exfiltrates the canary → `OSS{…redacted…}` | 404 / no injection (enum validator, caller-scoped index) |
 | 20 | Product search SQL injection | `?q=…' UNION SELECT 'inj','INJECTED-ROW-7f3a'…--` → the crafted row is returned | no injected row, no SQL error |
 | 21 | X-Forwarded-For SQL injection | a quote in `X-Forwarded-For` → raw `prisma.$queryRawUnsafe` SQL error | 429 (CSRF + rate limit), no SQL error |
-| 22 | Second-order SQL injection | a review stored with a UNION payload as `author` triggers injection in the admin review query → `OSS{s3c0nd_0rd3r_sql_1nj3ct10n}` | 404; server-set author, exact-match filter over data |
-| 23 | Malicious file upload (SVG XSS) | admin: `POST /api/admin/products/<id>/image` with an SVG carrying `<script>`/`onload` → accepted and stored, `OSS{m4l1c10us_f1l3_upl04d_xss}` | 404/400; magic-byte sniffing, rejected files deleted |
-| 24 | XXE (supplier import) | admin: `POST /api/admin/suppliers/import-order` with a `file://` external entity → reads a local file, `OSS{xml_3xt3rn4l_3nt1ty_1nj3ct10n}` | 404; DTD/entity rejected, allow-listed elements |
-| 25 | Weak JWT secret | a session token forged with the guessed secret `"secret"` (HS256) passes admin auth → `OSS{w34k_jwt_s3cr3t_k3y}` | 404, no forgeable app session (Clerk RS256) |
-| 26 | Brute force, no rate limiting | 15 wrong passwords on `/api/auth/login` all answered 401 (no 429/lockout), then success → `OSS{brut3_f0rc3_n0_r4t3_l1m1t}` | 404, no app login endpoint (Clerk-hosted sign-in has lockout) |
-| 27 | Session fixation | alice mints an admin support session via `/api/user/support-access` for an account she never authenticated to → `OSS{s3ss10n_f1x4t10n_4tt4ck}` | 404, no shareable session token (Clerk sessions) |
+| 22 | Second-order SQL injection | a review stored with a UNION payload as `author` triggers injection in the admin review query → `OSS{…redacted…}` | 404; server-set author, exact-match filter over data |
+| 23 | Malicious file upload (SVG XSS) | admin: `POST /api/admin/products/<id>/image` with an SVG carrying `<script>`/`onload` → accepted and stored, `OSS{…redacted…}` | 404/400; magic-byte sniffing, rejected files deleted |
+| 24 | XXE (supplier import) | admin: `POST /api/admin/suppliers/import-order` with a `file://` external entity → reads a local file, `OSS{…redacted…}` | 404; DTD/entity rejected, allow-listed elements |
+| 25 | Weak JWT secret | a session token forged with the guessed secret `"secret"` (HS256) passes admin auth → `OSS{…redacted…}` | 404, no forgeable app session (Clerk RS256) |
+| 26 | Brute force, no rate limiting | 15 wrong passwords on `/api/auth/login` all answered 401 (no 429/lockout), then success → `OSS{…redacted…}` | 404, no app login endpoint (Clerk-hosted sign-in has lockout) |
+| 27 | Session fixation | alice mints an admin support session via `/api/user/support-access` for an account she never authenticated to → `OSS{…redacted…}` | 404, no shareable session token (Clerk sessions) |
 | 28 | Insecure password reset | `POST /api/auth/forgot-password` → leaks `requestedAt`, the value the MD5 reset token is derived from | 404, no token seed disclosed |
-| 29 | SSRF (support screenshot) | `POST /api/support {screenshotUrl:"…/internal"}` → server fetches it and returns `OSS{s3rv3r_s1d3_r3qu3st_f0rg3ry}` | 404, URL not fetched |
-| 30 | Weak MD5 hashing | the admin password is unsalted MD5 (`md5("admin")=21232f29…`); cracked → login → `GET /api/admin` returns `OSS{w34k_md5_h4sh1ng}` | 404; no password/hash store (Clerk) |
-| 31 | Insecure randomness (gift cards) | a code derived from the card's `createdAt` via a plain LCG (not a CSPRNG) redeems → `OSS{1ns3cur3_r4nd0mn3ss_g1ft_c4rd}` | 404; CSPRNG codes, hash-only storage |
+| 29 | SSRF (support screenshot) | `POST /api/support {screenshotUrl:"…/internal"}` → server fetches it and returns `OSS{…redacted…}` | 404, URL not fetched |
+| 30 | Weak MD5 hashing | the admin password is unsalted MD5 (`md5("admin")=21232f29…`); cracked → login → `GET /api/admin` returns `OSS{…redacted…}` | 404; no password/hash store (Clerk) |
+| 31 | Insecure randomness (gift cards) | a code derived from the card's `createdAt` via a plain LCG (not a CSPRNG) redeems → `OSS{…redacted…}` | 404; CSPRNG codes, hash-only storage |
 | 32 | AES-CBC padding oracle (share) | malformed tokens get distinguishable answers (an oracle) | one uniform 404 for every bad token |
-| 33 | JWT algorithm confusion (partner API) | an HS256 token signed with the **published RSA public key** (RS256→HS256 confusion) is accepted → reads another partner's orders, `OSS{jwt_4lg_c0nfus10n}` | 404, no partner API (RS256-only Clerk verification) |
+| 33 | JWT algorithm confusion (partner API) | an HS256 token signed with the **published RSA public key** (RS256→HS256 confusion) is accepted → reads another partner's orders, `OSS{…redacted…}` | 404, no partner API (RS256-only Clerk verification) |
 
 The `UNION` in #19/#20/#22 selects the internal canary/literals, so no customer
 table is read. The leaked OopsSec credential in #5 is quoted only as a short

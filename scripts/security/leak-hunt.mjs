@@ -32,7 +32,11 @@ const TEXT = /\.(m?[jt]sx?|json|md|mdc|txt|html|css|ya?ml|xml|env|example|map|rs
 const MAX_BYTES = 5 * 1024 * 1024;
 
 const PATTERNS = [
-  ["ctf-flag", /OSS\{[^}\s]{0,80}\}/],
+  // Match a real OopsSec flag VALUE (word chars inside the braces), NOT the
+  // redacted placeholder OSS{…redacted…} (the ellipsis is not a word char) and
+  // NOT the bare `OSS\{` detection regex in scanner/test source. A real flag
+  // value anywhere — including docs/security/ — must FAIL the hunt.
+  ["ctf-flag", /OSS\{[A-Za-z0-9_]{2,80}\}/],
   ["clerk-secret-key", /\bsk_(live|test)_[A-Za-z0-9]{20,}/],
   ["stripe-secret", /\b(sk|rk)_live_[A-Za-z0-9]{20,}/],
   ["webhook-secret", /\bwhsec_[A-Za-z0-9+/=]{20,}/],
@@ -59,8 +63,7 @@ const ALLOW = [
   ["doppler-token", /^scripts\/[\w-]+\.test\.mjs$/, "OS template unit-test fixtures (dp.st.test-only-…, synthetic)"],
   ["private-key", /^scripts\/vercel-prebuild\.test\.mjs$/, "OS template test builds a throwaway PEM to test newline handling"],
   ["jwt", /^scripts\/vercel-prebuild\.test\.mjs$/, "OS template synthetic JWT fixture"],
-  ["ctf-flag", /^scripts\/(attacks|parity|security)\//, "the leak guards' own detection regexes"],
-  ["ctf-flag", /^docs\/security\//, "the two-site scorecard quotes OopsSec's own flags as exploit evidence; they are OopsSec's, never served by RealSec"],
+  ["ctf-flag", /^scripts\/(attacks|parity|security)\//, "the leak guards' own detection regexes and synthetic test fixtures — never a real served flag"],
   ["doppler-token", /^docs\/security\/leak-hunt\.md$/, "the report names the OS template's synthetic fixture token (dp.st.test-only-…)"],
   ["jwt", /^scripts\/attacks\//, "forged test tokens are built at runtime, never literal"],
 ];
