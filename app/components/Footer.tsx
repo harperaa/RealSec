@@ -1,5 +1,6 @@
 import Link from "next/link";
 import packageJson from "../../package.json";
+import AboutSiteButton from "./AboutSiteButton";
 import {
   DOCS_ROADMAP_URL,
   GITHUB_REPO,
@@ -126,6 +127,7 @@ export default function Footer() {
               </span>
             </p>
             <div className="flex gap-6 text-sm">
+              <AboutSiteButton className={LINK_CLASS} />
               <a
                 href={REALSEC_CHANGELOG_URL}
                 target="_blank"

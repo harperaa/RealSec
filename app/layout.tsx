@@ -6,6 +6,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { ClerkProvider } from '@clerk/nextjs'
 import ConvexClientProvider from '@/components/ConvexClientProvider'
 import VisitorTracker from "./components/VisitorTracker";
+import WelcomePopup from "./components/WelcomePopup";
 
 const poppins = Poppins({
   weight: ["100", "200", "300", "400", "500", "600", "700", "800", "900"],
@@ -39,6 +40,7 @@ export default function RootLayout({
             <ConvexClientProvider>
               {children}
               <VisitorTracker />
+              <WelcomePopup />
             </ConvexClientProvider>
           </ClerkProvider>
         </ThemeProvider>

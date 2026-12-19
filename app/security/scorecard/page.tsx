@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Header from "../../components/Header";
 import Footer from "../../components/Footer";
 import data from "@/docs/security/scorecard-data.json";
+import { REALSEC_REPO } from "@/lib/config";
 
 /**
  * Public Security Scorecard.
@@ -552,6 +553,110 @@ function Tile({ value, label }: { value: string | number; label: string }) {
   );
 }
 
+// Links to the real, in-repo PQ scripts + analysis (never the OopsSec copy).
+const PQ_DOC_URL = `${REALSEC_REPO}/blob/main/docs/security/POST-QUANTUM.md`;
+const PQ_CHECK_URL = `${REALSEC_REPO}/blob/main/scripts/pq-check.mjs`;
+const PQ_GUARD_URL = `${REALSEC_REPO}/blob/main/scripts/tls-pq-guard.test.mjs`;
+const PQ_LINK =
+  "text-sky-300 underline decoration-sky-500/40 underline-offset-2 transition-colors hover:text-sky-200";
+
+/**
+ * Bonus card: post-quantum key exchange, OopsSec vs RealSec. Honest framing —
+ * the inbound hybrid is Vercel-edge-provided (platform, not app code); the OS
+ * contributes the outbound offer + a downgrade guard. "Prefers and protects
+ * against downgrade," never "enforces," and never a "quantum-proof" absolute.
+ * All claims trace to committed scripts/docs (linked) and real OopsSec files.
+ */
+function PqBonusCard() {
+  return (
+    <section
+      aria-labelledby="pq-bonus-heading"
+      className="mt-10 rounded-lg border border-indigo-500/30 bg-indigo-500/[0.04] p-5 sm:p-6"
+    >
+      <div className="flex flex-wrap items-center gap-3">
+        <Badge text="Bonus" className="border-indigo-400/40 bg-indigo-500/10 text-indigo-300" />
+        <h2 id="pq-bonus-heading" className="text-lg font-semibold text-slate-100">
+          Post-quantum key exchange
+        </h2>
+      </div>
+      <p className="mt-3 max-w-3xl text-sm leading-relaxed text-slate-400">
+        The threat here is <span className="text-slate-200">harvest now, decrypt later</span>: an attacker records TLS
+        traffic today and decrypts it once a quantum computer can recover the session keys. Only the key-exchange group
+        decides whether recorded traffic stays confidential. A hybrid group —{" "}
+        <code className="text-sky-300">X25519MLKEM768</code> (classical X25519 + ML-KEM-768) — keeps it secret unless{" "}
+        <em>both</em> are broken.
+      </p>
+
+      <div className="mt-5 grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <div className="rounded border border-red-500/25 bg-red-500/[0.04] p-4">
+          <p className="text-xs font-semibold tracking-wide text-red-300 uppercase">
+            OopsSec — local vulnerable reference copy (never deployed)
+          </p>
+          <ul className="mt-3 space-y-2 text-sm text-slate-300">
+            <li>Runs only over local plain HTTP — there is no TLS key exchange to protect at all, hybrid or classical.</li>
+            <li>
+              Hashes passwords with unsalted MD5 (<code>lib/server-auth.ts</code>).
+            </li>
+            <li>
+              Signs its own session JWT (HS256) with a weak, hardcoded fallback secret (<code>lib/server-auth.ts</code>).
+            </li>
+          </ul>
+          <p className="mt-3 text-xs text-slate-500">Nothing post-quantum — and nothing classically sound either.</p>
+        </div>
+        <div className="rounded border border-emerald-500/25 bg-emerald-500/[0.04] p-4">
+          <p className="text-xs font-semibold tracking-wide text-emerald-300 uppercase">RealSec — this app</p>
+          <ul className="mt-3 space-y-2 text-sm text-slate-300">
+            <li>
+              Inbound browser → site negotiates the hybrid <code className="text-sky-300">X25519MLKEM768</code>. That is{" "}
+              <span className="text-slate-200">Vercel-edge-provided</span> — the platform, not app code.
+            </li>
+            <li>
+              The OS contributes the outbound offer and a downgrade guard: a Node floor (
+              <code>engines.node &gt;=24.15.0</code>, <code>.nvmrc 24</code>) keeps OpenSSL 3.5&apos;s hybrid default, and
+              a CI test fails if any code replaces it.
+            </li>
+            <li>Passwords are hashed by Clerk (bcrypt-class); sessions use Clerk RS256 — no app-owned MD5 or JWT secret.</li>
+          </ul>
+          <p className="mt-3 text-xs text-slate-500">
+            RealSec <span className="text-emerald-300">prefers hybrid and protects against downgrade</span> — it does not{" "}
+            <em>enforce</em> it (a classical fallback to Stripe&apos;s API and GitHub stays, by design).
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-5 rounded border border-slate-700/60 bg-[#111827] p-4 text-xs leading-relaxed text-slate-400">
+        <p className="font-semibold text-slate-300">Honest limits</p>
+        <ul className="mt-2 space-y-1.5">
+          <li>
+            TLS certificates and Clerk&apos;s RS256 session signatures are <span className="text-slate-200">still
+            classical</span> — a future forgery risk, not a harvest-now-decrypt-later one.
+          </li>
+          <li>Visitors on browsers without hybrid support still negotiate classical X25519.</li>
+          <li>
+            This is not &quot;quantum-proof&quot;, &quot;quantum-safe&quot; or &quot;unhackable&quot; — it hardens one
+            link against one specific, forward-looking threat.
+          </li>
+        </ul>
+        <p className="mt-3">
+          Evidence &amp; scripts:{" "}
+          <a href={PQ_CHECK_URL} target="_blank" rel="noopener noreferrer" className={PQ_LINK}>
+            pq-check.mjs
+          </a>{" "}
+          is a live gate that fails a post-deploy check if the site stops negotiating the hybrid group;{" "}
+          <a href={PQ_GUARD_URL} target="_blank" rel="noopener noreferrer" className={PQ_LINK}>
+            tls-pq-guard.test.mjs
+          </a>{" "}
+          is the downgrade guard; the full measured analysis is in{" "}
+          <a href={PQ_DOC_URL} target="_blank" rel="noopener noreferrer" className={PQ_LINK}>
+            POST-QUANTUM.md
+          </a>
+          .
+        </p>
+      </div>
+    </section>
+  );
+}
+
 export default function SecurityScorecardPage() {
   const { capturedAt, coverage, challenges, note } = data;
 
@@ -615,6 +720,8 @@ export default function SecurityScorecardPage() {
             much as the response) at generation time; the unredacted evidence lives only in the repository under{" "}
             <code>docs/security/</code> and is never served by RealSec.
           </p>
+
+          <PqBonusCard />
         </div>
       </main>
       <Footer />
