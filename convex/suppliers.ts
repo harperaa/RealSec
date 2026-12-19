@@ -15,6 +15,7 @@ function decodeText(s: string): string {
     .replace(/&amp;/g, "&");
 }
 
+// scorecard:start suppliers-import
 /**
  * Minimal, non-resolving parser for the flat supplier order document:
  *   <?xml ...?><order><supplierId/><orderId/><total/><notes/></order>
@@ -42,6 +43,7 @@ function parseSupplierOrder(xml: string) {
   if (root[1].slice(consumed).trim() !== "") fail("Failed to parse XML: unexpected content.");
   return fields;
 }
+// scorecard:end suppliers-import
 
 export const adminList = query({
   args: {},

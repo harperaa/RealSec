@@ -180,7 +180,6 @@ export default function LoginForm() {
           </p>
         </>
       )}
-      <GoogleButton onClick={handleGoogle} disabled={!isLoaded || isLoading || signedIn} />
       <div>
         <label htmlFor="email" className={LABEL_CLASS}>
           Email
@@ -225,9 +224,18 @@ export default function LoginForm() {
         </div>
       )}
 
+      {/* Sign In is the form's only submit button, so Enter in the email/password
+          fields still submits the email/password flow — the Google button below
+          stays type=button and never becomes the implicit submit. */}
       <button type="submit" disabled={isLoading || signedIn} className={BUTTON_CLASS}>
         {isLoading || signedIn ? "Signing in..." : "Sign In"}
       </button>
+
+      <GoogleButton
+        onClick={handleGoogle}
+        disabled={!isLoaded || isLoading || signedIn}
+        dividerPosition="above"
+      />
     </form>
   );
 }

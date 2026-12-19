@@ -26,6 +26,7 @@ export const get = query({
   },
 });
 
+// scorecard:start products-search
 /**
  * Product search (replaces the raw-SQL LIKE query). The term is only ever
  * compared as data; it is length-limited and matched case-insensitively
@@ -38,12 +39,15 @@ export const search = query({
     const term = q.trim().slice(0, 100).toLowerCase();
     if (!term) return { products: [] };
     const rows = await ctx.db.query("products").withIndex("bySortOrder").take(500);
+    // SQLi defence: the term is matched as a plain substring of product fields,
+    // never interpolated into a query string — there is no SQL to inject into.
     const hits = rows
       .filter(
         (p) =>
           p.name.toLowerCase().includes(term) ||
           (p.description ?? "").toLowerCase().includes(term),
       )
+    // scorecard:end products-search
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
       .slice(0, 50);
     return { products: await Promise.all(hits.map((p) => publicProduct(ctx, p))) };
@@ -72,6 +76,11 @@ export const generateImageUploadUrl = mutation({
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
+// scorecard:start products-setimage
+// Malicious-upload defence: an upload is accepted only if its MAGIC BYTES are a
+// real raster image (JPEG/PNG/GIF/WebP), not by the client-declared MIME type.
+// SVG is deliberately not in the allow-list, so a scripted SVG is rejected
+// (setImage is admin-only and deletes the stored blob before failing).
 /** Identify an image by its magic bytes. SVG is deliberately not accepted. */
 function sniffImageType(b: Uint8Array): string | null {
   if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
@@ -92,6 +101,7 @@ function sniffImageType(b: Uint8Array): string | null {
     return "image/webp";
   return null;
 }
+// scorecard:end products-setimage
 
 /**
  * Admin: attach an uploaded file to a product after verifying it really is a

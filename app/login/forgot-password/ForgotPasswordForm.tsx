@@ -8,6 +8,7 @@ import { BUTTON_CLASS, INPUT_CLASS, LABEL_CLASS } from "../authShared";
 const LINK_BLOCK_CLASS =
   "block text-center text-sm font-medium text-primary-600 hover:text-primary-500 dark:text-primary-400 dark:hover:text-primary-300";
 
+// scorecard:start password-reset
 /**
  * Password reset request via Clerk's `reset_password_email_code` flow. Clerk
  * generates a single-use random code, emails it and enforces its expiry; the
@@ -34,6 +35,7 @@ export default function ForgotPasswordForm() {
       setSubmitted(true);
     }
   };
+  // scorecard:end password-reset
 
   if (submitted) {
     return (

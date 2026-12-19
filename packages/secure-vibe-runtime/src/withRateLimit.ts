@@ -161,6 +161,12 @@ export function clientIp(request: NextRequest): string | null {
  * export const GET = withRateLimit(tokenHandler, { points: 60, duration: 60 });
  * ```
  */
+// scorecard:start ratelimit-enforce
+// Brute-force defence: routes that need throttling (e.g. the login/token
+// endpoints) are wrapped with withRateLimit. Each request resolves a trusted
+// client IP and consumes one point from that IP's bucket; over the limit returns
+// 429 before the handler runs, and an unresolvable IP fails closed (refused)
+// rather than collapsing every caller into one shared bucket.
 export function withRateLimit(
   handler: (request: NextRequest) => Promise<NextResponse>,
   opts?: RateLimitOptions
@@ -190,6 +196,7 @@ export function withRateLimit(
 
       // Rate limit not exceeded, proceed with the original handler
       return await handler(request);
+      // scorecard:end ratelimit-enforce
     } catch (err: unknown) {
       // Check if this is a rate limit error.
       //

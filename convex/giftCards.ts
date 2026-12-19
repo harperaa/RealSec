@@ -7,6 +7,7 @@ export const GIFT_CARD_DENOMINATIONS = [25, 50, 100, 500];
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 32 chars, no I/O/0/1
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+// scorecard:start giftcards-create
 /**
  * XXXX-XXXX-XXXX from a CSPRNG. 32 is a power of two, so `byte & 31` is
  * unbiased. Runs in an action, where crypto.getRandomValues is real entropy
@@ -18,6 +19,7 @@ function generateCode(): string {
   const chars = Array.from(bytes, (b) => CODE_ALPHABET[b & 31]);
   return `${chars.slice(0, 4).join("")}-${chars.slice(4, 8).join("")}-${chars.slice(8).join("")}`;
 }
+// scorecard:end giftcards-create
 
 function normalizeCode(code: string): string {
   return code.trim().toUpperCase();

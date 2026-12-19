@@ -13,13 +13,26 @@ export function GoogleButton({
   onClick,
   disabled,
   label = "Continue with Google",
+  dividerPosition = "below",
 }: {
   onClick: () => void;
   disabled?: boolean;
   label?: string;
+  // Where the "or" divider sits relative to the Google button. Signup keeps the
+  // default ("below", Google at the top of the form); login's reordered widget
+  // puts Google last, so the divider renders "above" it (after the Sign In button).
+  dividerPosition?: "above" | "below";
 }) {
+  const divider = (
+    <div className="flex items-center gap-3">
+      <div className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
+      <span className="text-xs font-medium uppercase tracking-wide text-slate-400">or</span>
+      <div className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
+    </div>
+  );
   return (
     <div className="space-y-6">
+      {dividerPosition === "above" ? divider : null}
       <button
         type="button"
         onClick={onClick}
@@ -46,13 +59,7 @@ export function GoogleButton({
         </svg>
         {label}
       </button>
-      <div className="flex items-center gap-3">
-        <div className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
-        <span className="text-xs font-medium uppercase tracking-wide text-slate-400">
-          or
-        </span>
-        <div className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
-      </div>
+      {dividerPosition === "below" ? divider : null}
     </div>
   );
 }

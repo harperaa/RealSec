@@ -84,6 +84,7 @@ function main() {
   // Static pages
   const staticPages = [
     { path: '', changefreq: 'weekly', priority: 1.0 },
+    { path: '/security/scorecard', changefreq: 'monthly', priority: 0.7 },
   ]
 
   // Blog index — only when the blog module is installed

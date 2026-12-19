@@ -14,6 +14,11 @@
 // logins / mutations fail with identity null or
 // "No auth provider found matching the given token (no providers configured)".
 // scripts/setup.mjs (configure) and scripts/deploy.mjs both re-push for this reason.
+// scorecard:start auth-config
+// Weak-JWT-secret defence: Convex verifies Clerk-issued session JWTs against the
+// issuer's published RS256 public keys (asymmetric) — there is NO shared or
+// symmetric signing secret anywhere in the app to leak, guess or brute-force.
+// The issuer domain comes from the environment, never hardcoded.
 const issuer =
   process.env.CLERK_JWT_ISSUER_DOMAIN ??
   process.env.NEXT_PUBLIC_CLERK_FRONTEND_API_URL;
@@ -34,3 +39,4 @@ export default {
       ]
     : [],
 };
+// scorecard:end auth-config

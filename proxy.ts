@@ -30,10 +30,17 @@ async function getHandler() {
   // mirrors. The matcher is scoped to the paths RealSec actually serves (not a
   // broad /monitoring(.*)) so unported OopsSec paths such as
   // /monitoring/internal-status still fall through to a genuine 404.
+  // scorecard:start proxy-auth
+  // Middleware-auth-bypass (CVE-2025-29927) defence: this app runs Next.js 16
+  // (pinned in package.json), which is patched against the x-middleware-subrequest
+  // header bypass. Protected routes are gated here with Clerk's auth.protect() AND
+  // re-checked by each page/handler, so even a skipped proxy cannot expose an
+  // authenticated view.
   const isProtectedRoute = createRouteMatcher(['/dashboard(.*)', '/monitoring', '/monitoring/siem(.*)'])
 
   cachedHandler = clerkMiddleware(async (auth, req) => {
     if (isProtectedRoute(req)) await auth.protect()
+    // scorecard:end proxy-auth
 
     const response = NextResponse.next()
     response.headers.set('X-Content-Type-Options', 'nosniff')

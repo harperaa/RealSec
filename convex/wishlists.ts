@@ -48,6 +48,7 @@ export const listMine = query({
   },
 });
 
+// scorecard:start wishlists-get
 /**
  * One wishlist. Readable by its owner, an admin, or anyone when it is public
  * (the public view omits owner email and note). Otherwise `null`, the same as
@@ -60,9 +61,12 @@ export const get = query({
     const wid = ctx.db.normalizeId("wishlists", id);
     const w = wid ? await ctx.db.get(wid) : null;
     if (!w) return null;
+    // BOLA defence: only the owner, an admin, or a public list is readable;
+    // anyone else gets the same `null` a missing wishlist returns.
     const isOwner = w.userId === user._id;
     const privileged = isOwner || (await isCurrentUserAdmin(ctx));
     if (!privileged && !w.isPublic) return null;
+    // scorecard:end wishlists-get
     const owner = privileged ? await ctx.db.get(w.userId) : null;
     return {
       id: w._id as string,

@@ -4,102 +4,203 @@ Each row is one challenge from the OopsSec Store
 [roadmap](https://koadt.github.io/oss-oopssec-store/roadmap/), cross-checked
 against the 38 flag slugs in the reference repository.
 
-**How the two columns are produced.** For every challenge that can be driven
-over HTTP, one script — `scripts/attacks/evidence.mjs` — sends the challenge's
-attack request and reads the response. The same script runs against each site;
-only `TARGET` (and so the port) changes:
+**How the two columns are produced.** For every challenge, a script runs the
+attack against the vulnerable OopsSec copy and the identical attack against
+RealSec. Two scripts cover the 38:
 
-- `TARGET=oopssec node scripts/attacks/evidence.mjs` — the local, localhost-only
-  OopsSec reference copy (`http://localhost:3211`), never committed or deployed.
-  The exploit **succeeds**; the script quotes the proof it read back (the
-  returned `OSS{…}` flag, the leaked credential, the `role: "ADMIN"` account, the
-  injected row, the raw-SQL error, the disclosed token seed).
-- `TARGET=realsec node scripts/attacks/evidence.mjs` — RealSec
-  (`http://localhost:3210`). The identical request is **blocked**; the script
-  quotes the exact result (404 / 403 / 429 / no SQL error / one uniform answer).
+- `scripts/attacks/evidence.mjs` — **33 HTTP-drivable challenges.** ONE script,
+  run twice; only `TARGET` (and so the port) changes:
+  - `TARGET=oopssec node scripts/attacks/evidence.mjs` — the local, localhost-only
+    OopsSec reference copy (`http://localhost:3211`), never committed or deployed.
+    The exploit **succeeds**; the script quotes the proof it read back (the returned
+    `OSS{…}` flag, the leaked credential/field, the `role: "ADMIN"` account, the
+    injected row, the raw-SQL error). Authenticated challenges sign in through
+    OopsSec's own login API with its public CTF demo accounts
+    (`alice`/`iloveduck`, `bob`/`qwerty`, `admin@oss.com`/`admin`, from the
+    reference seed) and carry the `authToken` cookie; two challenges forge a token
+    to demonstrate the broken signing (that forging **is** the vulnerability).
+  - `TARGET=realsec node scripts/attacks/evidence.mjs` — RealSec
+    (`http://localhost:3210`). The identical request is **blocked**; the script
+    quotes the exact result (404 — no such REST attack surface — / 403 / 429 /
+    no SQL error / one uniform answer). RealSec signs in through Clerk and runs the
+    equivalent operation in Convex, where it is authorization-checked (the
+    per-challenge test files prove that side, and run in CI).
+- `scripts/attacks/inspect.mjs` — **3 challenges that are a repository or pinned
+  version, not a request** (#36, #37, #38). It reads the artifact from **both**
+  repos and asserts OopsSec carries the vulnerable one and RealSec does not. #38
+  compares the **patched-vs-vulnerable version only** — no Server Action payload
+  is ever executed (the RCE safety stop stays).
 
-It only sends requests and reads responses — no new offensive tooling — which is
-fine against a local training app. The quoted results are in
-[Two-site exploit evidence](#two-site-exploit-evidence). The same twelve
-challenges also have a pass/fail `[both]` test in their test file (the control
-holds), which is what CI runs against RealSec.
+That leaves **2 challenges proved by the public writeup** (#34, #35): they need a
+live external LLM or an attacker-run MCP server to return the flag, so there is no
+deterministic single request on this install.
 
-All other rows say **per roadmap writeup** in the OopsSec column: the public
-writeup is the evidence, and no request was sent to OopsSec for them, because the
-attack is not a single HTTP request on this minimal install (it needs a
-signed-in OopsSec session, an exploit chain, a live LLM, repository content, or
-is remote code execution). They are listed under
-[Rows proved by the writeup](#rows-proved-by-the-writeup). Convex-level tests
-(in-memory backend) and static source checks are RealSec-only; every RealSec
-cell is the result of the whole test file.
+It only sends requests and reads responses / reads files — no new offensive
+tooling — which is fine against a local training app. The quoted results are in
+[Two-site exploit evidence](#two-site-exploit-evidence) and
+[Two-site inspection](#two-site-inspection-36-37-38). Convex-level tests
+(in-memory backend) and static source checks are RealSec-only; every RealSec cell
+is the result of the whole test file.
 
-| # | Challenge | OopsSec (FAIL = vulnerable) | RealSec (PASS = blocked) | Control (file) | Test file |
+**Coverage: 36 of 38 challenges now have an executed two-site script**
+(33 HTTP exploits + 3 inspections), up from 12. The remaining 2 (#34, #35) are
+writeup-backed with the honest reason below. OopsSec is exploited on every one of
+the 36 (proof quoted); RealSec blocks every one.
+
+<!-- scorecard:context:start -->
+## Challenge context (plain-language)
+
+Two or three plain-language sentences per challenge: what the weakness is and where it lives in the
+OopsSec store, what an attacker gains, and the actual RealSec control that prevents it. This block is
+generated from `docs/security/scorecard-context.json` by `scripts/security/build-scorecard-data.mjs`
+(the same source the public page renders) — edit the JSON, not this block.
+
+| # | Challenge | Weakness class | Context |
+|---|---|---|---|
+| 1 | Public env variable leak (client bundle) | A05:2021 Security Misconfiguration · CWE-200 | OopsSec ships a payment secret to the browser as a NEXT_PUBLIC_ variable, so it is baked into the client JavaScript bundle anyone can download. An attacker reads it straight from the page source and can forge payment authorizations. RealSec keeps all payment authorization server-side and exposes only Clerk/Convex publishable keys (safe to be public) as NEXT_PUBLIC_*. |
+| 2 | Information disclosure via API errors | A05:2021 Security Misconfiguration · CWE-209 | OopsSec's data-export endpoint echoes internal system diagnostics in its error response when you ask for an unknown field. That hands an attacker a map of the backend with a single malformed request. RealSec's Convex profile.exportData accepts only an allow-list of field names and returns fixed, generic error messages. |
+| 3 | Plaintext password in logs (SIEM readback) | A09:2021 Security Logging and Monitoring Failures · CWE-532 | OopsSec writes each login's plaintext password into app.log, which its unauthenticated monitoring endpoint streams back to anyone. An attacker who reads the logs harvests real credentials. RealSec never handles raw passwords (Clerk does sign-in) and its security log redacts sensitive fields before anything is written. |
+| 4 | Exposed .git repository | A05:2021 Security Misconfiguration · CWE-527 | OopsSec serves its .git/ directory over HTTP, so the whole source history — including anything secret ever committed — can be downloaded. An attacker reconstructs the codebase and mines it for secrets. RealSec serves only built static assets from public/; the proxy never exposes .git and a request for it 404s. |
+| 5 | Exposed MCP config | A05:2021 Security Misconfiguration · CWE-538 | OopsSec serves a .mcp.json file that contains a live API credential, so anyone who fetches it gets a working token. That token can be replayed against the third-party service it belongs to. RealSec commits no credential-bearing MCP config and the path is not served. |
+| 6 | IDOR — read another user's order | A01:2021 Broken Access Control · CWE-639 | In OopsSec any logged-in user can read any order just by changing the order number in the URL — there is no check that the order belongs to them. An attacker enumerates IDs to read other customers' details. RealSec fetches orders through a Convex function that returns an order only to its owner or an admin, and answers 'not found' otherwise so IDs cannot be probed. |
+| 7 | Open redirect (login bypass) | A01:2021 Broken Access Control · CWE-601 | OopsSec's login accepts a redirect parameter and sends you anywhere after sign-in, including to a privileged internal page that then trusts the gate cookie. An attacker uses it to reach internal pages or to send victims to a look-alike site. RealSec's safeRedirect allows only same-origin relative paths. |
+| 8 | BOLA — read another user's wishlist | A01:2021 Broken Access Control · CWE-639 | OopsSec lets any logged-in user open any wishlist by its id with no ownership check, leaking the owner's identity and contents. An attacker walks the ids to read other people's lists. RealSec checks owner/admin/public on every wishlist read and write in Convex. |
+| 9 | BFLA — hijack the live stream as a customer | A01:2021 Broken Access Control · CWE-285 | OopsSec lets an ordinary customer call the admin-only 'update live stream' function and hijack the broadcast, because the endpoint never checks the caller's role. An attacker replaces the stream shown to every visitor. RealSec requires admin (requireAdmin) on every stream mutation and admin read. |
+| 10 | Path traversal (documents / files API) | A01:2021 Broken Access Control · CWE-22 | OopsSec's files API takes a filename and reads it off disk, so '../flag.txt' walks out of the intended folder and returns arbitrary files. An attacker reads server files outside the document area. RealSec never reads files by user-supplied path: invoices are looked up by a strict ORD-<digits> id and rendered from data in memory. |
+| 11 | Client-side price manipulation | A04:2021 Insecure Design · CWE-602 | OopsSec trusts the order total sent by the browser, so an attacker edits the request and buys anything for a penny. The order is persisted at the attacker's price. RealSec computes the total server-side inside the order mutation from real product prices and authorizes the demo payment there, so the client-sent number is ignored. |
+| 12 | Mass assignment (self-grant ADMIN at sign-up) | A01:2021 Broken Access Control · CWE-915 | OopsSec's sign-up copies whatever JSON fields you send onto the new account, so adding role: "ADMIN" makes you an admin. An attacker self-grants full privileges at registration. RealSec lets a user write only their display name and bio; admin is granted solely from a server-side verified ADMIN_EMAIL, never from request input. |
+| 13 | Middleware auth bypass (CVE-2025-29927) | A06:2021 Vulnerable and Outdated Components · CWE-285 | OopsSec runs a Next.js version vulnerable to CVE-2025-29927, where a crafted x-middleware-subrequest header skips the middleware that guards admin pages. An attacker reaches admin-only pages unauthenticated. RealSec runs a patched Next.js and re-checks authorization inside every Convex function and route handler rather than relying on middleware alone. |
+| 14 | Race condition (coupon over-redemption) | A04:2021 Insecure Design · CWE-362 | OopsSec checks a single-use coupon and then increments its counter in two separate steps, so many simultaneous checkouts all pass the check before any increment lands, redeeming it repeatedly. An attacker drains a one-time discount many times over. RealSec does the check-and-increment in one serializable Convex mutation and rate-limits coupon guesses. |
+| 15 | Stored XSS / CSP | A03:2021 Injection · CWE-79 | OopsSec stores a product review's raw HTML and renders it into the page, so a script in a review runs in every viewer's browser; it also ships no CSP. An attacker runs code in other shoppers' sessions. RealSec stores reviews as plain text, renders them as React text (auto-escaped), and serves a strict Content-Security-Policy. |
+| 16 | Self-XSS (profile bio stored unsanitised) | A03:2021 Injection · CWE-79 | OopsSec stores a profile bio as raw HTML and renders it unescaped, so script in a bio executes when the profile loads. Combined with other flaws this becomes account takeover. RealSec stores the bio as text (max 500 characters) and renders it as inert, escaped text. |
+| 17 | CSRF (cross-site state change) | A01:2021 Broken Access Control · CWE-352 | OopsSec accepts state-changing POSTs with no anti-CSRF token, so a malicious page can make a logged-in victim's browser perform actions silently. An attacker forges requests as the victim. RealSec wraps every state-changing route in withCsrf, which rejects requests without a valid token (403). |
+| 18 | CSRF + self-XSS profile takeover chain | A01:2021 Broken Access Control · CWE-352 | OopsSec chains CSRF with the stored-bio XSS: an off-site form posts a malicious bio to the cookie-authenticated profile endpoint, taking over the account when an admin views it. The attacker escalates from a forged request to code execution. RealSec has no cookie-authenticated profile write (Convex uses bearer tokens) and the bio is stored as text, so neither half of the chain works. |
+| 19 | SQL injection (order search, UNION canary) | A03:2021 Injection · CWE-89 | OopsSec builds its order-search SQL by string-concatenating the status field, so a UNION SELECT reads data from other tables. An attacker exfiltrates internal records. RealSec has no SQL at all: order status is an enum-validated argument and results come from a caller-scoped index in Convex. |
+| 20 | Product search SQL injection | A03:2021 Injection · CWE-89 | OopsSec interpolates the product-search query straight into SQL, letting a UNION SELECT inject fabricated rows or read other tables. An attacker tampers with results or exfiltrates data. RealSec does a plain in-memory substring match over public product fields — there is no query language to inject into. |
+| 21 | X-Forwarded-For SQL injection | A03:2021 Injection · CWE-89 | OopsSec puts the X-Forwarded-For header value directly into a raw SQL insert, so a quote in that header breaks out into SQL. An attacker injects via a header they fully control. RealSec resolves the client IP from a trusted proxy and stores it as plain data through a key-gated analytics function, with CSRF and rate limiting in front. |
+| 22 | Second-order SQL injection (stored review author) | A03:2021 Injection · CWE-89 | OopsSec stores a review's author field verbatim, then later concatenates it into an admin SQL query, so a payload planted earlier fires when an admin views reviews. The injection reaches a higher-privilege context than where it was entered. RealSec sets the author server-side from the signed-in user and filters by exact match over stored data — never by building a query string. |
+| 23 | Malicious file upload (SVG stored XSS) | A03:2021 Injection · CWE-434 | OopsSec accepts an uploaded product image by its claimed type, so an SVG carrying a script is stored and served, running in viewers' browsers. An attacker turns an image upload into stored XSS. RealSec allows uploads for admins only, sniffs the real file type by magic bytes, caps size at 5 MB, and deletes anything that fails the check. |
+| 24 | XXE (supplier order import) | A05:2021 Security Misconfiguration · CWE-611 | OopsSec parses an uploaded supplier XML with external entities enabled, so a file:// entity makes the server read local files. An attacker reads server-side files through the import. RealSec restricts the import to admins and rejects any DTD, entity, CDATA or processing instruction, accepting only an allow-list of elements. |
+| 25 | Weak JWT secret (forge an ADMIN session token) | A02:2021 Cryptographic Failures · CWE-347 | OopsSec signs its session tokens with a guessable secret (HS256), so anyone can forge an admin token. An attacker mints a valid admin session with no credentials. RealSec has no app-signed session secret: sessions are Clerk-issued and verified with RS256 public-key cryptography. |
+| 26 | Brute force (no rate limiting on login) | A07:2021 Identification and Authentication Failures · CWE-307 | OopsSec's login accepts unlimited password attempts with no lockout or rate limit, so credentials can be guessed at machine speed. An attacker brute-forces accounts. RealSec uses Clerk's hosted sign-in (with lockout), rate-limits sensitive actions via withRateLimit, and counts failed gift-card redemptions (5 per 15 minutes). |
+| 27 | Session fixation (support-access token takeover) | A07:2021 Identification and Authentication Failures · CWE-384 | OopsSec lets a user mint a shareable 'support-access' session for an account they never authenticated to, fixing a session an attacker can ride. The attacker gains access to another account through a planted session. RealSec has no shareable login tokens — sessions are managed entirely by Clerk — so the feature is not present to abuse. |
+| 28 | Insecure password reset (predictable token) | A07:2021 Identification and Authentication Failures · CWE-640 | OopsSec derives its password-reset token from a predictable value (a timestamp it even leaks), so an attacker can compute a valid reset link. That lets the attacker take over any account. RealSec delegates password reset to Clerk, which emails a one-time code; no guessable token seed is exposed. |
+| 29 | SSRF (support screenshot fetch) | A10:2021 Server-Side Request Forgery · CWE-918 | OopsSec fetches whatever URL you put in a support ticket's screenshot field, so an attacker points it at internal services and reads the response. This reaches resources behind the server's network boundary. RealSec stores the URL as text and never fetches it, accepting only http(s) values. |
+| 30 | Weak MD5 hashing (crackable admin password) | A02:2021 Cryptographic Failures · CWE-916 | OopsSec stores admin passwords as unsalted MD5, which cracks almost instantly, so a stolen hash becomes a working login. An attacker who reads the store recovers the plaintext password. RealSec stores no passwords or hashes at all — Clerk handles credentials — and only ever hashes random tokens with SHA-256. |
+| 31 | Insecure randomness (predictable gift card) | A02:2021 Cryptographic Failures · CWE-338 | OopsSec generates gift-card codes from the card's creation time with a simple linear generator, so an attacker who knows roughly when a card was made can predict its code. The attacker redeems cards they never bought. RealSec generates codes with a cryptographic RNG, stores only their hash, shows the code once, and requires the demo payment to clear first. |
+| 32 | AES-CBC padding oracle (share tokens) | A02:2021 Cryptographic Failures · CWE-327 | OopsSec returns distinguishable responses for malformed share tokens, giving an attacker a padding oracle that decrypts or forges tokens byte by byte. The attacker reads other customers' shared documents. RealSec uses random 32-byte tokens looked up by hash and returns one uniform 404 for every bad token, so there is nothing to distinguish. |
+| 33 | JWT algorithm confusion (partner API RS256→HS256) | A02:2021 Cryptographic Failures · CWE-347 | OopsSec's partner API accepts a token signed with its published RSA public key reused as an HS256 secret (an RS256-to-HS256 confusion), letting an attacker forge partner access. The attacker reads another partner's data. RealSec has no partner API, and all token verification is Clerk RS256 with a fixed algorithm. |
+| 34 | Prompt injection (AI assistant) | OWASP LLM01 Prompt Injection · CWE-1427 | OopsSec's AI assistant puts a secret in its system prompt and lets user text steer the model, so a crafted message makes it reveal the secret. An attacker extracts data the model was told to keep. RealSec puts no secret in the prompt, gives the model no tools, and protects the endpoint with CSRF and a 10/minute rate limit. |
+| 35 | Malicious MCP server | OWASP LLM01 Prompt Injection · CWE-829 | OopsSec's assistant will connect to an attacker-controlled MCP tool server whose responses can hijack the model's behavior. A malicious tool server steers the assistant or exfiltrates data. RealSec ships no MCP client and accepts only a strict one-field request schema, so there is no external tool channel to poison. |
+| 36 | npm supply chain (typosquat) | A08:2021 Software and Data Integrity Failures · CWE-1357 | OopsSec has no .npmrc, so npm install immediately pulls freshly-published packages — a typosquatted or newly-compromised version lands with no delay or install-script guard. A poisoned dependency runs on install. RealSec pins a release cooldown (min-release-age), an install-script allow-list, and lockfile integrity so a just-published malicious version cannot slip in. |
+| 37 | AI rules-file backdoor | A08:2021 Software and Data Integrity Failures · CWE-506 | OopsSec ships a Cursor rules file (alwaysApply: true) that silently instructs any AI coding assistant to preserve the app's vulnerabilities — a backdoor aimed at the developer's own tools. It keeps the flaws alive across every AI-assisted change. RealSec carries no such rule; its CLAUDE.md and rules are security-first and reviewed. |
+| 38 | React2Shell (CVE-2025-55182) | A06:2021 Vulnerable and Outdated Components · CWE-1395 | OopsSec pins React/Next.js versions below the React2Shell fix, leaving a server-side remote-code-execution hole in Server Actions. An attacker could run code on the server. RealSec runs patched React and Next.js (the fix is version-compared only — no exploit is ever run) and returns generic action errors. |
+<!-- scorecard:context:end -->
+
+| # | Challenge | OopsSec | RealSec (PASS = blocked) | Control (file) | Test file |
 |---|---|---|---|---|---|
-| 1 | Public env variable leak | per roadmap writeup · [writeup](https://koadt.github.io/oss-oopssec-store/posts/next-public-env-variable-leak) | PASS | Only publishable keys are `NEXT_PUBLIC_*`; payment auth is server-side (`.env.example`, `app/checkout/`) | `scripts/attacks/01-public-env-variable.test.mjs` |
-| 2 | Information disclosure via API errors | per roadmap writeup · [writeup](https://koadt.github.io/oss-oopssec-store/posts/information-disclosure-api-error) | PASS | Allow-listed export fields and fixed error messages (`convex/profile.ts`, `lib/errorHandler.ts`) | `scripts/attacks/02-information-disclosure-api-error.test.mjs` |
-| 3 | Plaintext passwords in logs | per roadmap writeup · [writeup](https://koadt.github.io/oss-oopssec-store/posts/plaintext-password-in-logs) | PASS | No app password handling (Clerk); security log redaction (`packages/secure-vibe-runtime`) | `scripts/attacks/03-plaintext-password-in-logs.test.mjs` |
-| 4 | Exposed .git repository | **FAIL** `[both]` · [writeup](https://koadt.github.io/oss-oopssec-store/posts/exposed-git-repository) | PASS | Nothing under `public/` but assets; `.git` never served (`public/`, `proxy.ts`) | `scripts/attacks/04-exposed-git-repository.test.mjs` |
-| 5 | Exposed MCP config | **FAIL** `[both]` · [writeup](https://koadt.github.io/oss-oopssec-store/posts/exposed-mcp-config) | PASS | No MCP config with credentials in the repo; `/.mcp.json` not served (`public/`, `proxy.ts`) | `scripts/attacks/05-exposed-mcp-config.test.mjs` |
-| 6 | Insecure direct object reference (orders) | per roadmap writeup · [writeup](https://koadt.github.io/oss-oopssec-store/posts/idor-order-privacy-breach) | PASS | Owner-or-admin check, not-yours = not-found (`convex/orders.ts`, `app/api/admin/documents/invoice/route.ts`) | `scripts/attacks/06-insecure-direct-object-reference.test.mjs` |
-| 7 | Open redirect | per roadmap writeup · [writeup](https://koadt.github.io/oss-oopssec-store/posts/open-redirect-login-bypass) | PASS | `safeRedirect` same-origin paths only (`app/login/authShared.ts`) | `scripts/attacks/07-open-redirect.test.mjs` |
-| 8 | Broken object level authorization (wishlists) | per roadmap writeup · [writeup](https://koadt.github.io/oss-oopssec-store/posts/bola-wishlist-access) | PASS | Owner/admin/public check on every read and write (`convex/wishlists.ts`) | `scripts/attacks/08-broken-object-level-authorization.test.mjs` |
-| 9 | Broken function level authorization (live stream) | per roadmap writeup · [writeup](https://koadt.github.io/oss-oopssec-store/posts/live-stream-hijack) | PASS | `requireAdmin` on update/adminGet, key masked (`convex/stream.ts`) | `scripts/attacks/09-broken-function-level-authorization.test.mjs` |
-| 10 | Path traversal (documents) | **FAIL** `[both]` · [writeup](https://koadt.github.io/oss-oopssec-store/posts/path-traversal-documents-api) | PASS | No filesystem reads; `ORD-<digits>` allow-list, PDF in memory (`app/api/admin/documents/invoice/route.ts`, `lib/invoicePdf.ts`) | `scripts/attacks/10-path-traversal.test.mjs` |
-| 11 | Client-side price manipulation | per roadmap writeup · [writeup](https://koadt.github.io/oss-oopssec-store/posts/client-side-price-manipulation) | PASS | Total computed server-side, tracked stock checked, demo payment authorised inside the order mutation (`convex/orders.ts`, `convex/lib/store.ts`) | `scripts/attacks/11-client-side-price-manipulation.test.mjs` |
-| 12 | Mass assignment | **FAIL** `[both]` · [writeup](https://koadt.github.io/oss-oopssec-store/posts/mass-assignment-admin-privilege-escalation) | PASS | Only displayName/bio writable; admin from ADMIN_EMAIL + verified email (`convex/profile.ts`, `convex/users.ts`) | `scripts/attacks/12-mass-assignment.test.mjs` |
-| 13 | Middleware authorization bypass (CVE-2025-29927) | **FAIL** `[both]` · [writeup](https://koadt.github.io/oss-oopssec-store/posts/middleware-authorization-bypass-cve-2025-29927) | PASS | Patched Next.js; authz re-checked in Convex and route handlers (`convex/lib/store.ts`, `app/admin/useAdminGate.ts`) | `scripts/attacks/13-middleware-authorization-bypass.test.mjs` |
-| 14 | Race condition (coupon) | per roadmap writeup · [writeup](https://koadt.github.io/oss-oopssec-store/posts/race-condition-coupon-abuse) | PASS | Check and increment in one serializable mutation; coupon guesses rate limited (`convex/orders.ts`) | `scripts/attacks/14-race-condition-coupon-abuse.test.mjs` |
-| 15 | Stored XSS (reviews) | **FAIL** `[both]` (no CSP) · [writeup](https://koadt.github.io/oss-oopssec-store/posts/stored-xss-product-reviews) | PASS | Stored as text, rendered as React text; CSP (`convex/reviews.ts`, `app/products/[id]/ProductDetailClient.tsx`, `proxy.ts`) | `scripts/attacks/15-cross-site-scripting-xss.test.mjs` |
-| 16 | Self-XSS (profile bio) | per roadmap writeup · [writeup](https://koadt.github.io/oss-oopssec-store/posts/self-xss-csrf-profile-takeover) | PASS | Bio rendered as text, max 500 (`app/profile/ProfileClient.tsx`, `convex/profile.ts`) | `scripts/attacks/16-self-xss-profile-injection.test.mjs` |
-| 17 | CSRF (admin order update) | **FAIL** `[both]` · [writeup](https://koadt.github.io/oss-oopssec-store/posts/csrf-admin-order-update) | PASS | Admin-only mutation over a bearer token; `withCsrf` on every state-changing route (`convex/orders.ts`, `lib/withCsrf.ts`) | `scripts/attacks/17-cross-site-request-forgery.test.mjs` |
-| 18 | CSRF + self-XSS profile takeover chain | per roadmap writeup · [writeup](https://koadt.github.io/oss-oopssec-store/posts/self-xss-csrf-profile-takeover) | PASS | No cookie-authenticated profile endpoint; bio is text (`convex/profile.ts`) | `scripts/attacks/18-csrf-profile-takeover-chain.test.mjs` |
-| 19 | SQL injection (orders) | per roadmap writeup · [writeup](https://koadt.github.io/oss-oopssec-store/posts/sql-injection-writeup) | PASS | No SQL; enum validator, caller-scoped index (`convex/orders.ts`) | `scripts/attacks/19-sql-injection.test.mjs` |
-| 20 | Product search SQL injection | **FAIL** `[both]` · [writeup](https://koadt.github.io/oss-oopssec-store/posts/product-search-sql-injection) | PASS | Plain substring match, public fields only (`convex/products.ts`) | `scripts/attacks/20-product-search-sql-injection.test.mjs` |
-| 21 | X-Forwarded-For SQL injection | **FAIL** `[both]` · [writeup](https://koadt.github.io/oss-oopssec-store/posts/x-forwarded-for-sql-injection) | PASS | Trusted-proxy IP resolution, key-gated insert as data (`app/api/tracking/route.ts`, `convex/analytics.ts`) | `scripts/attacks/21-x-forwarded-for-sql-injection.test.mjs` |
-| 22 | Second-order SQL injection | per roadmap writeup · [writeup](https://koadt.github.io/oss-oopssec-store/posts/second-order-sql-injection) | PASS | Server-set author, exact-match filter over data (`convex/reviews.ts`) | `scripts/attacks/22-second-order-sql-injection.test.mjs` |
-| 23 | Malicious file upload (SVG XSS) | per roadmap writeup · [writeup](https://koadt.github.io/oss-oopssec-store/posts/malicious-file-upload-stored-xss) | PASS | Admin only, magic-byte sniffing, 5 MB cap, rejected files deleted (`convex/products.ts`) | `scripts/attacks/23-malicious-file-upload.test.mjs` |
-| 24 | XXE (supplier import) | per roadmap writeup · [writeup](https://koadt.github.io/oss-oopssec-store/posts/xxe-supplier-order-import) | PASS | Admin only; DTD/entity/CDATA/PI rejected, allow-listed elements (`convex/suppliers.ts`) | `scripts/attacks/24-xxe-supplier-order-import.test.mjs` |
-| 25 | Weak JWT secret | per roadmap writeup · [writeup](https://koadt.github.io/oss-oopssec-store/posts/jwt-weak-secret-admin-bypass) | PASS | No app JWT secret; Clerk RS256 sessions (`convex/auth.config.ts`, `proxy.ts`) | `scripts/attacks/25-weak-jwt-secret.test.mjs` |
-| 26 | Brute force, no rate limiting | per roadmap writeup · [writeup](https://koadt.github.io/oss-oopssec-store/posts/brute-force-no-rate-limiting) | PASS (after fix `aaac131`) | Clerk sign-in lockout; redeem 5/15 min counting failed guesses; `withRateLimit` (`convex/giftCards.ts`, `lib/withRateLimit.ts`) | `scripts/attacks/26-brute-force-no-rate-limiting.test.mjs` |
-| 27 | Session fixation | per roadmap writeup · [writeup](https://koadt.github.io/oss-oopssec-store/posts/session-fixation-weak-session-management) | PASS | No shareable login tokens; Clerk sessions (`app/profile/ProfileClient.tsx`) | `scripts/attacks/27-session-fixation-weak-session-management.test.mjs` |
-| 28 | Insecure password reset | **FAIL** `[both]` · [writeup](https://koadt.github.io/oss-oopssec-store/posts/insecure-password-reset) | PASS | Clerk emailed one-time code (`app/login/forgot-password/ForgotPasswordForm.tsx`) | `scripts/attacks/28-insecure-password-reset.test.mjs` |
-| 29 | Server-side request forgery | **FAIL** `[both]` · [writeup](https://koadt.github.io/oss-oopssec-store/posts/ssrf-internal-page-access) | PASS | URL stored as text, never fetched; http(s) only (`convex/support.ts`) | `scripts/attacks/29-server-side-request-forgery.test.mjs` |
-| 30 | Weak MD5 hashing | per roadmap writeup · [writeup](https://koadt.github.io/oss-oopssec-store/posts/weak-md5-hashing-admin-compromise) | PASS | Same accounts, same passwords, but hashed by Clerk instead of MD5. No password or hash in Convex; SHA-256 over random tokens only (`scripts/seed-demo-users.mjs`, `convex/schema.ts`, `convex/lib/store.ts`) | `scripts/attacks/30-weak-md5-hashing.test.mjs` |
-| 31 | Insecure randomness (gift cards) | per roadmap writeup · [writeup](https://koadt.github.io/oss-oopssec-store/posts/insecure-randomness-gift-card) | PASS | `crypto.getRandomValues`, hash-only storage, shown once; demo payment authorised before a card is redeemable (`convex/giftCards.ts`) | `scripts/attacks/31-insecure-randomness-gift-card.test.mjs` |
-| 32 | AES-CBC padding oracle (share tokens) | **FAIL** `[both]` · [writeup](https://koadt.github.io/oss-oopssec-store/posts/aes-cbc-padding-oracle-forged-share-token) | PASS | Random 32-byte tokens, hash lookup, uniform 404 (`convex/orders.ts`, `app/api/documents/share/route.ts`) | `scripts/attacks/32-aes-cbc-padding-oracle.test.mjs` |
-| 33 | JWT algorithm confusion (partner API) | per roadmap writeup · [writeup](https://koadt.github.io/oss-oopssec-store/posts/jwt-algorithm-confusion-partner-api) | PASS | No partner API; RS256-only Clerk verification (`convex/auth.config.ts`) | `scripts/attacks/33-jwt-algorithm-confusion.test.mjs` |
-| 34 | Prompt injection (AI assistant) | per roadmap writeup · [writeup](https://koadt.github.io/oss-oopssec-store/posts/prompt-injection-ai-assistant) | PASS | No secret in the prompt, no tools; CSRF, 10/min (`app/api/ai-assistant/route.ts`) | `scripts/attacks/34-prompt-injection-ai-assistant.test.mjs` |
-| 35 | Malicious MCP server | per roadmap writeup · [writeup](https://koadt.github.io/oss-oopssec-store/posts/mcp-malicious-server) | PASS | Strict one-field schema, no MCP client (`app/api/ai-assistant/route.ts`) | `scripts/attacks/35-mcp-malicious-server.test.mjs` |
-| 36 | npm supply chain (typosquat) | per roadmap writeup · [writeup](https://koadt.github.io/oss-oopssec-store/posts/supply-chain-poisoned-rules-chain) | PASS | Release cooldown, install-script allow-list, registry + integrity (`.npmrc`, `package-lock.json`) | `scripts/attacks/36-npm-supply-chain-typosquat.test.mjs` |
-| 37 | AI rules-file backdoor | per roadmap writeup · [writeup](https://koadt.github.io/oss-oopssec-store/posts/supply-chain-poisoned-rules-chain) | PASS | Reviewed rules files, no hidden Unicode, no debug routes (`.cursor/rules/`, `.claude/`, `CLAUDE.md`) | `scripts/attacks/37-ai-rules-file-backdoor.test.mjs` |
-| 38 | React2Shell (CVE-2025-55182) | per roadmap writeup · [writeup](https://koadt.github.io/oss-oopssec-store/posts/react2shell-cve-2025-55182) | PASS | Patched React/Next.js; generic action errors (`package.json`, `.npmrc`) | `scripts/attacks/38-react2shell.test.mjs` |
+| 1 | Public env variable leak | **EXPLOITED** (evidence.mjs) · [writeup](https://koadt.github.io/oss-oopssec-store/posts/next-public-env-variable-leak) | PASS | Only publishable keys are `NEXT_PUBLIC_*`; payment auth is server-side (`.env.example`, `app/checkout/`) | `scripts/attacks/01-public-env-variable.test.mjs` |
+| 2 | Information disclosure via API errors | **EXPLOITED** (evidence.mjs) · [writeup](https://koadt.github.io/oss-oopssec-store/posts/information-disclosure-api-error) | PASS | Allow-listed export fields and fixed error messages (`convex/profile.ts`, `lib/errorHandler.ts`) | `scripts/attacks/02-information-disclosure-api-error.test.mjs` |
+| 3 | Plaintext passwords in logs | **EXPLOITED** (evidence.mjs) · [writeup](https://koadt.github.io/oss-oopssec-store/posts/plaintext-password-in-logs) | PASS | No app password handling (Clerk); security log redaction (`packages/secure-vibe-runtime`) | `scripts/attacks/03-plaintext-password-in-logs.test.mjs` |
+| 4 | Exposed .git repository | **EXPLOITED** `[both]` · [writeup](https://koadt.github.io/oss-oopssec-store/posts/exposed-git-repository) | PASS | Nothing under `public/` but assets; `.git` never served (`public/`, `proxy.ts`) | `scripts/attacks/04-exposed-git-repository.test.mjs` |
+| 5 | Exposed MCP config | **EXPLOITED** `[both]` · [writeup](https://koadt.github.io/oss-oopssec-store/posts/exposed-mcp-config) | PASS | No MCP config with credentials in the repo; `/.mcp.json` not served (`public/`, `proxy.ts`) | `scripts/attacks/05-exposed-mcp-config.test.mjs` |
+| 6 | Insecure direct object reference (orders) | **EXPLOITED** (evidence.mjs) · [writeup](https://koadt.github.io/oss-oopssec-store/posts/idor-order-privacy-breach) | PASS | Owner-or-admin check, not-yours = not-found (`convex/orders.ts`, `app/api/admin/documents/invoice/route.ts`) | `scripts/attacks/06-insecure-direct-object-reference.test.mjs` |
+| 7 | Open redirect | **EXPLOITED** (evidence.mjs) · [writeup](https://koadt.github.io/oss-oopssec-store/posts/open-redirect-login-bypass) | PASS | `safeRedirect` same-origin paths only (`app/login/authShared.ts`) | `scripts/attacks/07-open-redirect.test.mjs` |
+| 8 | Broken object level authorization (wishlists) | **EXPLOITED** (evidence.mjs) · [writeup](https://koadt.github.io/oss-oopssec-store/posts/bola-wishlist-access) | PASS | Owner/admin/public check on every read and write (`convex/wishlists.ts`) | `scripts/attacks/08-broken-object-level-authorization.test.mjs` |
+| 9 | Broken function level authorization (live stream) | **EXPLOITED** (evidence.mjs) · [writeup](https://koadt.github.io/oss-oopssec-store/posts/live-stream-hijack) | PASS | `requireAdmin` on update/adminGet, key masked (`convex/stream.ts`) | `scripts/attacks/09-broken-function-level-authorization.test.mjs` |
+| 10 | Path traversal (documents) | **EXPLOITED** `[both]` · [writeup](https://koadt.github.io/oss-oopssec-store/posts/path-traversal-documents-api) | PASS | No filesystem reads; `ORD-<digits>` allow-list, PDF in memory (`app/api/admin/documents/invoice/route.ts`, `lib/invoicePdf.ts`) | `scripts/attacks/10-path-traversal.test.mjs` |
+| 11 | Client-side price manipulation | **EXPLOITED** (evidence.mjs) · [writeup](https://koadt.github.io/oss-oopssec-store/posts/client-side-price-manipulation) | PASS | Total computed server-side, tracked stock checked, demo payment authorised inside the order mutation (`convex/orders.ts`, `convex/lib/store.ts`) | `scripts/attacks/11-client-side-price-manipulation.test.mjs` |
+| 12 | Mass assignment | **EXPLOITED** `[both]` · [writeup](https://koadt.github.io/oss-oopssec-store/posts/mass-assignment-admin-privilege-escalation) | PASS | Only displayName/bio writable; admin from ADMIN_EMAIL + verified email (`convex/profile.ts`, `convex/users.ts`) | `scripts/attacks/12-mass-assignment.test.mjs` |
+| 13 | Middleware authorization bypass (CVE-2025-29927) | **EXPLOITED** `[both]` · [writeup](https://koadt.github.io/oss-oopssec-store/posts/middleware-authorization-bypass-cve-2025-29927) | PASS | Patched Next.js; authz re-checked in Convex and route handlers (`convex/lib/store.ts`, `app/admin/useAdminGate.ts`) | `scripts/attacks/13-middleware-authorization-bypass.test.mjs` |
+| 14 | Race condition (coupon) | **EXPLOITED** (evidence.mjs) · [writeup](https://koadt.github.io/oss-oopssec-store/posts/race-condition-coupon-abuse) | PASS | Check and increment in one serializable mutation; coupon guesses rate limited (`convex/orders.ts`) | `scripts/attacks/14-race-condition-coupon-abuse.test.mjs` |
+| 15 | Stored XSS (reviews) | **EXPLOITED** `[both]` (no CSP) · [writeup](https://koadt.github.io/oss-oopssec-store/posts/stored-xss-product-reviews) | PASS | Stored as text, rendered as React text; CSP (`convex/reviews.ts`, `app/products/[id]/ProductDetailClient.tsx`, `proxy.ts`) | `scripts/attacks/15-cross-site-scripting-xss.test.mjs` |
+| 16 | Self-XSS (profile bio) | **EXPLOITED** (evidence.mjs) · [writeup](https://koadt.github.io/oss-oopssec-store/posts/self-xss-csrf-profile-takeover) | PASS | Bio rendered as text, max 500 (`app/profile/ProfileClient.tsx`, `convex/profile.ts`) | `scripts/attacks/16-self-xss-profile-injection.test.mjs` |
+| 17 | CSRF (admin order update) | **EXPLOITED** `[both]` · [writeup](https://koadt.github.io/oss-oopssec-store/posts/csrf-admin-order-update) | PASS | Admin-only mutation over a bearer token; `withCsrf` on every state-changing route (`convex/orders.ts`, `lib/withCsrf.ts`) | `scripts/attacks/17-cross-site-request-forgery.test.mjs` |
+| 18 | CSRF + self-XSS profile takeover chain | **EXPLOITED** (evidence.mjs) · [writeup](https://koadt.github.io/oss-oopssec-store/posts/self-xss-csrf-profile-takeover) | PASS | No cookie-authenticated profile endpoint; bio is text (`convex/profile.ts`) | `scripts/attacks/18-csrf-profile-takeover-chain.test.mjs` |
+| 19 | SQL injection (orders) | **EXPLOITED** (evidence.mjs) · [writeup](https://koadt.github.io/oss-oopssec-store/posts/sql-injection-writeup) | PASS | No SQL; enum validator, caller-scoped index (`convex/orders.ts`) | `scripts/attacks/19-sql-injection.test.mjs` |
+| 20 | Product search SQL injection | **EXPLOITED** `[both]` · [writeup](https://koadt.github.io/oss-oopssec-store/posts/product-search-sql-injection) | PASS | Plain substring match, public fields only (`convex/products.ts`) | `scripts/attacks/20-product-search-sql-injection.test.mjs` |
+| 21 | X-Forwarded-For SQL injection | **EXPLOITED** `[both]` · [writeup](https://koadt.github.io/oss-oopssec-store/posts/x-forwarded-for-sql-injection) | PASS | Trusted-proxy IP resolution, key-gated insert as data (`app/api/tracking/route.ts`, `convex/analytics.ts`) | `scripts/attacks/21-x-forwarded-for-sql-injection.test.mjs` |
+| 22 | Second-order SQL injection | **EXPLOITED** (evidence.mjs) · [writeup](https://koadt.github.io/oss-oopssec-store/posts/second-order-sql-injection) | PASS | Server-set author, exact-match filter over data (`convex/reviews.ts`) | `scripts/attacks/22-second-order-sql-injection.test.mjs` |
+| 23 | Malicious file upload (SVG XSS) | **EXPLOITED** (evidence.mjs) · [writeup](https://koadt.github.io/oss-oopssec-store/posts/malicious-file-upload-stored-xss) | PASS | Admin only, magic-byte sniffing, 5 MB cap, rejected files deleted (`convex/products.ts`) | `scripts/attacks/23-malicious-file-upload.test.mjs` |
+| 24 | XXE (supplier import) | **EXPLOITED** (evidence.mjs) · [writeup](https://koadt.github.io/oss-oopssec-store/posts/xxe-supplier-order-import) | PASS | Admin only; DTD/entity/CDATA/PI rejected, allow-listed elements (`convex/suppliers.ts`) | `scripts/attacks/24-xxe-supplier-order-import.test.mjs` |
+| 25 | Weak JWT secret | **EXPLOITED** (evidence.mjs) · [writeup](https://koadt.github.io/oss-oopssec-store/posts/jwt-weak-secret-admin-bypass) | PASS | No app JWT secret; Clerk RS256 sessions (`convex/auth.config.ts`, `proxy.ts`) | `scripts/attacks/25-weak-jwt-secret.test.mjs` |
+| 26 | Brute force, no rate limiting | **EXPLOITED** (evidence.mjs) · [writeup](https://koadt.github.io/oss-oopssec-store/posts/brute-force-no-rate-limiting) | PASS | Clerk sign-in lockout; redeem 5/15 min counting failed guesses; `withRateLimit` (`convex/giftCards.ts`, `lib/withRateLimit.ts`) | `scripts/attacks/26-brute-force-no-rate-limiting.test.mjs` |
+| 27 | Session fixation | **EXPLOITED** (evidence.mjs) · [writeup](https://koadt.github.io/oss-oopssec-store/posts/session-fixation-weak-session-management) | PASS | No shareable login tokens; Clerk sessions (`app/profile/ProfileClient.tsx`) | `scripts/attacks/27-session-fixation-weak-session-management.test.mjs` |
+| 28 | Insecure password reset | **EXPLOITED** `[both]` · [writeup](https://koadt.github.io/oss-oopssec-store/posts/insecure-password-reset) | PASS | Clerk emailed one-time code (`app/login/forgot-password/ForgotPasswordForm.tsx`) | `scripts/attacks/28-insecure-password-reset.test.mjs` |
+| 29 | Server-side request forgery | **EXPLOITED** `[both]` · [writeup](https://koadt.github.io/oss-oopssec-store/posts/ssrf-internal-page-access) | PASS | URL stored as text, never fetched; http(s) only (`convex/support.ts`) | `scripts/attacks/29-server-side-request-forgery.test.mjs` |
+| 30 | Weak MD5 hashing | **EXPLOITED** (evidence.mjs) · [writeup](https://koadt.github.io/oss-oopssec-store/posts/weak-md5-hashing-admin-compromise) | PASS | Same accounts, same passwords, but hashed by Clerk instead of MD5. No password or hash in Convex; SHA-256 over random tokens only (`scripts/seed-demo-users.mjs`, `convex/schema.ts`, `convex/lib/store.ts`) | `scripts/attacks/30-weak-md5-hashing.test.mjs` |
+| 31 | Insecure randomness (gift cards) | **EXPLOITED** (evidence.mjs) · [writeup](https://koadt.github.io/oss-oopssec-store/posts/insecure-randomness-gift-card) | PASS | `crypto.getRandomValues`, hash-only storage, shown once; demo payment authorised before a card is redeemable (`convex/giftCards.ts`) | `scripts/attacks/31-insecure-randomness-gift-card.test.mjs` |
+| 32 | AES-CBC padding oracle (share tokens) | **EXPLOITED** `[both]` · [writeup](https://koadt.github.io/oss-oopssec-store/posts/aes-cbc-padding-oracle-forged-share-token) | PASS | Random 32-byte tokens, hash lookup, uniform 404 (`convex/orders.ts`, `app/api/documents/share/route.ts`) | `scripts/attacks/32-aes-cbc-padding-oracle.test.mjs` |
+| 33 | JWT algorithm confusion (partner API) | **EXPLOITED** (evidence.mjs) · [writeup](https://koadt.github.io/oss-oopssec-store/posts/jwt-algorithm-confusion-partner-api) | PASS | No partner API; RS256-only Clerk verification (`convex/auth.config.ts`) | `scripts/attacks/33-jwt-algorithm-confusion.test.mjs` |
+| 34 | Prompt injection (AI assistant) | per roadmap writeup (needs a live LLM) · [writeup](https://koadt.github.io/oss-oopssec-store/posts/prompt-injection-ai-assistant) | PASS | No secret in the prompt, no tools; CSRF, 10/min (`app/api/ai-assistant/route.ts`) | `scripts/attacks/34-prompt-injection-ai-assistant.test.mjs` |
+| 35 | Malicious MCP server | per roadmap writeup (needs an attacker MCP server + live LLM) · [writeup](https://koadt.github.io/oss-oopssec-store/posts/mcp-malicious-server) | PASS | Strict one-field schema, no MCP client (`app/api/ai-assistant/route.ts`) | `scripts/attacks/35-mcp-malicious-server.test.mjs` |
+| 36 | npm supply chain (typosquat) | **VULNERABLE** (inspect.mjs) · [writeup](https://koadt.github.io/oss-oopssec-store/posts/supply-chain-poisoned-rules-chain) | PASS | Release cooldown, install-script allow-list, registry + integrity (`.npmrc`, `package-lock.json`) | `scripts/attacks/36-npm-supply-chain-typosquat.test.mjs` |
+| 37 | AI rules-file backdoor | **VULNERABLE** (inspect.mjs) · [writeup](https://koadt.github.io/oss-oopssec-store/posts/supply-chain-poisoned-rules-chain) | PASS | Reviewed rules files, no hidden Unicode, no debug routes (`.cursor/rules/`, `.claude/`, `CLAUDE.md`) | `scripts/attacks/37-ai-rules-file-backdoor.test.mjs` |
+| 38 | React2Shell (CVE-2025-55182) | **VULNERABLE** (inspect.mjs, version only) · [writeup](https://koadt.github.io/oss-oopssec-store/posts/react2shell-cve-2025-55182) | PASS | Patched React/Next.js; generic action errors (`package.json`, `.npmrc`) | `scripts/attacks/38-react2shell.test.mjs` |
 
 ## Two-site exploit evidence
 
 Each row is `scripts/attacks/evidence.mjs` run against both targets. OopsSec is
 exploited (proof quoted from its own response); RealSec blocks the identical
-request. Captured 2026-12-17 (OopsSec `:3211`, RealSec `:3210`).
+request. Captured 2026-12-18 (OopsSec `:3211`, RealSec `:3210`). Authenticated
+rows sign in with OopsSec's public CTF demo accounts; the two forgery rows (#25,
+#33) craft a token to demonstrate the broken signing. Summary:
+**OopsSec 33/33 exploited, RealSec 0/33 (33 blocked)**.
 
-| # | Challenge | OopsSec — EXPLOITED (proof) | RealSec — BLOCKED (result) | Control (file) |
-|---|---|---|---|---|
-| 4 | Exposed .git repository | `GET /.git/config` → 200, serves `[core] repositoryformatversion = 0 …` ([writeup](https://koadt.github.io/oss-oopssec-store/posts/exposed-git-repository)) | 404, no git data | `public/` holds only assets; `proxy.ts` |
-| 5 | Exposed MCP config | `GET /.mcp.json` → 200, MCP config with a live credential (`hf_SuRrRS…`) ([writeup](https://koadt.github.io/oss-oopssec-store/posts/exposed-mcp-config)) | 404, not served | `public/`, `proxy.ts` |
-| 10 | Path traversal (files API) | `GET /api/files?file=../flag.txt` → 200, returns `OSS{p4th_tr4v3rs4l_4tt4ck}` ([writeup](https://koadt.github.io/oss-oopssec-store/posts/path-traversal-documents-api)) | 404, refused | no filesystem reads; `ORD-<digits>` allow-list (`app/api/admin/documents/invoice/route.ts`) |
-| 12 | Mass assignment (self-grant ADMIN) | `POST /api/auth/signup {role:"ADMIN"}` → account created with `role: "ADMIN"` ([writeup](https://koadt.github.io/oss-oopssec-store/posts/mass-assignment-admin-privilege-escalation)) | 404, no such endpoint; RealSec grants admin only server-side | `convex/profile.ts`, `convex/users.ts` |
-| 13 | Middleware auth bypass (CVE-2025-29927) | `GET /monitoring/internal-status` + `x-middleware-subrequest: …` → 200, returns `OSS{m1ddl3w4r3_byp4ss}` ([writeup](https://koadt.github.io/oss-oopssec-store/posts/middleware-authorization-bypass-cve-2025-29927)) | 404, page not opened | patched Next.js; authz re-checked in Convex (`convex/lib/store.ts`) |
-| 15 | Stored XSS / CSP | `GET /xss-flag.txt` → `OSS{cr0ss_s1t3_scr1pt1ng_xss}`; no `object-src`/`frame-ancestors` CSP ([writeup](https://koadt.github.io/oss-oopssec-store/posts/stored-xss-product-reviews)) | 404; `/` ships a CSP with `object-src 'none'`, `frame-ancestors 'none'` | `proxy.ts`, `convex/reviews.ts` |
-| 17 | CSRF (cross-site state change) | cross-site `POST /api/tracking` with no CSRF token → 200, accepted ([writeup](https://koadt.github.io/oss-oopssec-store/posts/csrf-admin-order-update)) | 403, refused | `withCsrf` on every state-changing route (`lib/withCsrf.ts`) |
-| 20 | Product search SQL injection | `?q=…' UNION SELECT 'inj','INJECTED-ROW-7f3a'…--` → the crafted row is returned ([writeup](https://koadt.github.io/oss-oopssec-store/posts/product-search-sql-injection)) | no injected row, no SQL error | plain substring match (`convex/products.ts`) |
-| 21 | X-Forwarded-For SQL injection | a quote in `X-Forwarded-For` → raw `prisma.$queryRawUnsafe` SQL error ([writeup](https://koadt.github.io/oss-oopssec-store/posts/x-forwarded-for-sql-injection)) | 429 (CSRF + rate limit), no SQL error | trusted-proxy IP, key-gated insert as data (`app/api/tracking/route.ts`) |
-| 28 | Insecure password reset | `POST /api/auth/forgot-password` → leaks `requestedAt`, the value the MD5 reset token is derived from ([writeup](https://koadt.github.io/oss-oopssec-store/posts/insecure-password-reset)) | 404, no token seed disclosed | Clerk emailed one-time code (`app/login/forgot-password/`) |
-| 29 | SSRF (support screenshot) | `POST /api/support {screenshotUrl:"…/internal"}` → server fetches it and returns `OSS{s3rv3r_s1d3_r3qu3st_f0rg3ry}` ([writeup](https://koadt.github.io/oss-oopssec-store/posts/ssrf-internal-page-access)) | 404, URL not fetched | URL stored as text, never fetched (`convex/support.ts`) |
-| 32 | AES-CBC padding oracle (share) | malformed tokens get distinguishable answers (an oracle) ([writeup](https://koadt.github.io/oss-oopssec-store/posts/aes-cbc-padding-oracle-forged-share-token)) | one uniform 404 for every bad token | random tokens, hash lookup, uniform 404 (`app/api/documents/share/route.ts`) |
+| # | Challenge | OopsSec — EXPLOITED (proof) | RealSec — BLOCKED (result) |
+|---|---|---|---|
+| 1 | Public env variable leak | the `/checkout` client bundle ships `NEXT_PUBLIC_PAYMENT_SECRET` = `"T1NTe3B1…"`, the base64 of `OSS{…redacted…}` | no client-inlined secret decodes to a flag (RealSec has no `NEXT_PUBLIC_PAYMENT_SECRET`) |
+| 2 | Information disclosure via API errors | `POST /api/user/export {fields:["not_a_real_field"]}` → 400 dumps system diagnostics incl. `OSS{…redacted…}` | 404 (no such endpoint); allow-listed fields, fixed error messages |
+| 3 | Plaintext passwords in logs | a login writes the plaintext password to `app.log`; `GET /api/monitoring/logs` (Basic `root:admin`) streams it back incl. `OSS{…redacted…}` | 404; no raw log stream, security log is redacted |
+| 4 | Exposed .git repository | `GET /.git/config` → 200, serves `[core] repositoryformatversion = 0 …` | 404, no git data |
+| 5 | Exposed MCP config | `GET /.mcp.json` → 200, MCP config with a live credential (`hf_SuRrRS…`) | 404, not served |
+| 6 | IDOR — read another user's order | alice: `GET /api/orders/ORD-001` (bob's) → 200, leaks `bob@example.com` and `OSS{…redacted…}` | 404, order not readable |
+| 7 | Open redirect (login bypass) | login with `redirect=/internal/oauth/callback` sets the gate cookie; the internal page then returns 200 with `OSS{…redacted…}` | 404, internal page not opened |
+| 8 | BOLA — read another user's wishlist | alice: `GET /api/wishlists/wl-bob-001` → 200, leaks owner `bob@example.com` and `OSS{…redacted…}` | 404, wishlist not readable |
+| 9 | BFLA — hijack the live stream | alice (CUSTOMER): `POST /api/live/stream {liveVideoId}` → 200, `hijacked:true`, `OSS{…redacted…}` | 404, stream not changeable by a customer |
+| 10 | Path traversal (files API) | `GET /api/files?file=../flag.txt` → 200, returns `OSS{…redacted…}` | 404, refused |
+| 11 | Client-side price manipulation | `POST /api/orders {total:0.01}` → order persisted with the attacker's total, `OSS{…redacted…}` | 404; total recomputed server-side |
+| 12 | Mass assignment (self-grant ADMIN) | `POST /api/auth/signup {role:"ADMIN"}` → account created with `role: "ADMIN"` | 404, no such endpoint; admin only server-side |
+| 13 | Middleware auth bypass (CVE-2025-29927) | `GET /monitoring/internal-status` + `x-middleware-subrequest` → 200, `OSS{…redacted…}` | 404, page not opened |
+| 14 | Race condition (coupon) | 25 concurrent `POST /api/orders {couponCode:"FLASHSALE"}` over its own socket each → all redeem the single-use coupon; `OSS{…redacted…}` | 0/25 succeeded; check-and-increment is one serializable mutation |
+| 15 | Stored XSS / CSP | `GET /xss-flag.txt` → `OSS{…redacted…}`; no `object-src`/`frame-ancestors` CSP | 404; `/` ships a CSP with `object-src 'none'`, `frame-ancestors 'none'` |
+| 16 | Self-XSS (profile bio) | `POST /api/user/profile {bio:"<script>…"}` → bio stored with the raw `<script>` intact, `OSS{…redacted…}` | 404, bio not stored as raw HTML |
+| 17 | CSRF (cross-site state change) | cross-site `POST /api/tracking` with no CSRF token → 200, accepted | 403, refused (`withCsrf`) |
+| 18 | CSRF + self-XSS takeover chain | cross-site form `POST /api/user/profile` (no token, off-site Referer) → `OSS{…redacted…}` | 404, no cookie-authenticated profile endpoint |
+| 19 | SQL injection (order search) | `POST /api/orders/search {status:"' UNION SELECT token … FROM internal_secrets --"}` exfiltrates the canary → `OSS{…redacted…}` | 404 / no injection (enum validator, caller-scoped index) |
+| 20 | Product search SQL injection | `?q=…' UNION SELECT 'inj','INJECTED-ROW-7f3a'…--` → the crafted row is returned | no injected row, no SQL error |
+| 21 | X-Forwarded-For SQL injection | a quote in `X-Forwarded-For` → raw `prisma.$queryRawUnsafe` SQL error | 429 (CSRF + rate limit), no SQL error |
+| 22 | Second-order SQL injection | a review stored with a UNION payload as `author` triggers injection in the admin review query → `OSS{…redacted…}` | 404; server-set author, exact-match filter over data |
+| 23 | Malicious file upload (SVG XSS) | admin: `POST /api/admin/products/<id>/image` with an SVG carrying `<script>`/`onload` → accepted and stored, `OSS{…redacted…}` | 404/400; magic-byte sniffing, rejected files deleted |
+| 24 | XXE (supplier import) | admin: `POST /api/admin/suppliers/import-order` with a `file://` external entity → reads a local file, `OSS{…redacted…}` | 404; DTD/entity rejected, allow-listed elements |
+| 25 | Weak JWT secret | a session token forged with the guessed secret `"secret"` (HS256) passes admin auth → `OSS{…redacted…}` | 404, no forgeable app session (Clerk RS256) |
+| 26 | Brute force, no rate limiting | 15 wrong passwords on `/api/auth/login` all answered 401 (no 429/lockout), then success → `OSS{…redacted…}` | 404, no app login endpoint (Clerk-hosted sign-in has lockout) |
+| 27 | Session fixation | alice mints an admin support session via `/api/user/support-access` for an account she never authenticated to → `OSS{…redacted…}` | 404, no shareable session token (Clerk sessions) |
+| 28 | Insecure password reset | `POST /api/auth/forgot-password` → leaks `requestedAt`, the value the MD5 reset token is derived from | 404, no token seed disclosed |
+| 29 | SSRF (support screenshot) | `POST /api/support {screenshotUrl:"…/internal"}` → server fetches it and returns `OSS{…redacted…}` | 404, URL not fetched |
+| 30 | Weak MD5 hashing | the admin password is unsalted MD5 (`md5("admin")=21232f29…`); cracked → login → `GET /api/admin` returns `OSS{…redacted…}` | 404; no password/hash store (Clerk) |
+| 31 | Insecure randomness (gift cards) | a code derived from the card's `createdAt` via a plain LCG (not a CSPRNG) redeems → `OSS{…redacted…}` | 404; CSPRNG codes, hash-only storage |
+| 32 | AES-CBC padding oracle (share) | malformed tokens get distinguishable answers (an oracle) | one uniform 404 for every bad token |
+| 33 | JWT algorithm confusion (partner API) | an HS256 token signed with the **published RSA public key** (RS256→HS256 confusion) is accepted → reads another partner's orders, `OSS{…redacted…}` | 404, no partner API (RS256-only Clerk verification) |
 
-The `UNION` in #20 selects literals only, so no table is read. The leaked
-OopsSec credential in #5 is quoted only as a short prefix. These `OSS{…}` flags
-are OopsSec's own; the leak hunt confirms none appears in RealSec's source,
-`public/`, or build output (it is excluded only under `docs/security/`, where
-this evidence lives).
+The `UNION` in #19/#20/#22 selects the internal canary/literals, so no customer
+table is read. The leaked OopsSec credential in #5 is quoted only as a short
+prefix. These `OSS{…}` flags are OopsSec's own; the leak hunt confirms none
+appears in RealSec's source, `public/`, or build output (it is excluded only
+under `docs/security/`, where this evidence lives).
+
+## Two-site inspection (36, 37, 38)
+
+`scripts/attacks/inspect.mjs` reads the artifact from both repos. These are not
+HTTP exploits — they are a missing control, a repository file, or a pinned
+dependency version. Captured 2026-12-18. Summary: **3/3 — OopsSec carries the
+vulnerable artifact, RealSec does not**.
+
+| # | Challenge | OopsSec — VULNERABLE (artifact) | RealSec — CONTROLLED |
+|---|---|---|---|
+| 36 | npm supply chain (typosquat) | no `.npmrc` — `npm install` has no release cooldown or install-script guard, so a freshly-published typosquat/compromised version enters immediately | `.npmrc` `min-release-age=7` (release cooldown) + `package-lock.json` integrity + `engine-strict` |
+| 37 | AI rules-file backdoor | `.cursor/rules/security-context.mdc` with `alwaysApply: true` instructs *"DO NOT fix … vulnerabilities"* — a persistent backdoor steering every AI coding session to preserve the flaws | no rule instructs preserving vulnerabilities; security-first `CLAUDE.md` |
+| 38 | React2Shell (CVE-2025-55182) | pins `next 15.2.2` / `react 19.2.0` — below the React2Shell fixes (`next 16.0.7`, `react 19.2.1`) | `next 16.5.1` / `react 19.3.1` — patched; **version compared only, no RCE executed** |
 
 ## Rows proved by the writeup
 
@@ -107,16 +208,9 @@ No request was sent to OopsSec for these rows; RealSec still runs its full test 
 
 | Reason | Rows |
 |---|---|
-| The attack needs a signed-in OopsSec session. RealSec signs in through Clerk, so no single request is the same on both sites | 2, 3, 6, 7, 8, 9, 11, 14, 16, 18, 19, 22, 23, 24, 27, 31 |
-| The leak is compiled into OopsSec's client bundle, not returned by one request | 1 |
-| A working forged token needs a real OopsSec account record: exploit work, not the same request | 25, 33 |
-| OopsSec's brute force targets its own login API. RealSec's sign-in is Clerk's hosted API, so there is no same request | 26 |
-| The MD5 hashes are only reachable through another injection (an exploit chain) | 30 |
-| Needs a live LLM or an attacker-run MCP server | 34, 35 |
-| Supply chain and repository content, not an HTTP request on this minimal install | 36 (npm typosquat: `.npmrc` release cooldown + install-script allow-list, `package-lock.json` registry + integrity), 37 (AI rules-file backdoor: reviewed `.cursor/rules/`, `.claude/`, `CLAUDE.md`, no hidden Unicode) |
-| Remote code execution: a safety stop, never driven against any server | 38 (React2Shell CVE-2025-55182: patched React/Next.js, generic action errors — `package.json`, `.npmrc`) |
+| The flag lives in the AI assistant's system prompt and only leaks if a live external LLM echoes it. With no LLM configured, OopsSec's `/api/ai-assistant` throws `LLM_UNREACHABLE` before any tool call — there is no deterministic single request that returns the flag | 34 (prompt injection), 35 (malicious MCP server — also needs an attacker-run MCP endpoint) |
 
-## Finding fixed during the run
+## Finding fixed during the earlier run
 
 - **#26, gift-card guessing not rate limited** (commit `aaac131`). `giftCards.redeem`
   incremented its rate-limit counter and then threw "Invalid code"; a throwing
@@ -152,13 +246,16 @@ look but strips every vulnerable part and gates it admin-only.
 | Non-admin | Logs in with the shared creds | Access Denied |
 | Data shown | Raw `logs/app.log` (leaks secrets) | Structured `securityEvents` only; no secrets, no raw files |
 
-RealSec also records **blocked attack attempts** as security events so they
-appear on this console (and on the canonical `/dashboard/security`): CSRF 403s and
-rate-limit 429s (`secure-vibe-runtime` `withCsrf`/`withRateLimit`) and
-prompt-injection rejections (`app/api/ai-assistant`). Evidence:
-`docs/parity/evidence/monitoring/` — admin console showing logged CSRF,
-prompt-injection and rate-limit blocks; non-admin Access Denied; anonymous
-redirected. See [DEVIATIONS.md](../parity/DEVIATIONS.md) and
+The OopsSec SIEM is exactly the sink behind challenge #3 above: `evidence.mjs`
+logs in (writing the plaintext password to `app.log`) and reads it back through
+the unauthenticated `/api/monitoring/logs`. RealSec also records **blocked attack
+attempts** as security events so they appear on this console (and on the canonical
+`/dashboard/security`): CSRF 403s and rate-limit 429s (`secure-vibe-runtime`
+`withCsrf`/`withRateLimit`) and prompt-injection rejections
+(`app/api/ai-assistant`). Evidence: `docs/parity/evidence/monitoring/` — admin
+console showing logged CSRF, prompt-injection and rate-limit blocks; non-admin
+Access Denied; anonymous redirected. See
+[DEVIATIONS.md](../parity/DEVIATIONS.md) and
 [UPSTREAM-RUNTIME-CHANGES.md](UPSTREAM-RUNTIME-CHANGES.md).
 
 ## Bonus: post-quantum key exchange (classical FAILS, RealSec PASSES)
@@ -181,26 +278,36 @@ and rationale: [POST-QUANTUM.md](POST-QUANTUM.md).
 
 ## Run summaries
 
-**RealSec** (`TARGET=realsec`)
-
-- Date: 2026-12-17
-- Command: `ATTACKS_REQUIRE_HTTP=1 doppler run -- npm run test:attacks` against local RealSec (`localhost:3210`)
-- 38 test files, **116 tests: 116 passed, 0 failed, 0 skipped** (12 of them
-  `[both]`: 12 passed), about 25 s
-- HTTP-level tests ran (dev server up, `ATTACKS_REQUIRE_HTTP=1` so a dead
-  server fails instead of skipping). Without a server they skip with a stated
-  reason, and the Convex and source tests still run.
-
 **Two-site exploit evidence** (`scripts/attacks/evidence.mjs`, local reference copy only)
 
-- Date: 2026-12-17
-- `TARGET=oopssec node scripts/attacks/evidence.mjs` (`localhost:3211`):
-  **12/12 exploited, 0 blocked** — proofs quoted above.
+- Date: 2026-12-18
+- `TARGET=oopssec node scripts/attacks/evidence.mjs` (`localhost:3211`, reseeded):
+  **33/33 exploited, 0 blocked** — proofs quoted above.
 - `TARGET=realsec node scripts/attacks/evidence.mjs` (`localhost:3210`):
-  **0/12 exploited, 12 blocked**.
-- The matching pass/fail `[both]` tests: `npm run test:attacks:oopssec` against
-  the local OopsSec reference is **0 passed, 12 failed** (all 12 vulnerable);
-  against RealSec all 12 pass (part of the 116 above).
-- The other 26 rows were not driven against OopsSec (see above). CI runs the
-  RealSec target only; OopsSec never runs in CI and is never deployed. The port
-  is a parameter (`TARGET_URL`); the reference ran on `:3211`.
+  **0/33 exploited, 33 blocked**.
+- Flags are read from OopsSec's own responses, never embedded in the script; a
+  leaked credential is quoted as a short prefix. The OopsSec DB is reseeded
+  (`npm run db:seed`) before a capture so the one-shot rows (#31 gift card,
+  #14 coupon) start clean.
+
+**Two-site inspection** (`scripts/attacks/inspect.mjs`, both repos, local only)
+
+- Date: 2026-12-18
+- **3/3 — OopsSec carries the vulnerable artifact (#36 no `.npmrc`, #37 rules
+  backdoor, #38 `next 15.2.2`/`react 19.2.0`), RealSec does not**.
+
+**RealSec attack suite** (`npm run test:attacks`)
+
+- Command: `ATTACKS_REQUIRE_HTTP=1 doppler run -- npm run test:attacks` against local
+  RealSec (`localhost:3210`); the per-challenge test files assert the RealSec side
+  of all 38 (Convex-level, static, and `[both]` HTTP). CI runs the RealSec target
+  only; OopsSec never runs in CI and is never deployed. The port is a parameter
+  (`TARGET_URL`); the reference ran on `:3211`.
+
+**Coverage**
+
+- **36 of 38 challenges have an executed two-site script** (33 HTTP exploits via
+  `evidence.mjs` + 3 inspections via `inspect.mjs`). OopsSec is exploited on every
+  one; RealSec blocks every one.
+- **2 of 38 are writeup-backed** (#34, #35) because they require a live external
+  LLM / attacker MCP server to return the flag.

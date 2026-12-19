@@ -1,0 +1,99 @@
+/**
+ * Shared redaction for the Security Scorecard evidence (curl commands + HTTP
+ * output + labels + alt text). Imported by BOTH the capture script
+ * (scripts/parity/capture-scorecard-exploits.mjs) and the build-time generator
+ * (scripts/security/build-scorecard-data.mjs), so the command, its output and
+ * the on-page text are redacted by one source of truth and cannot drift.
+ *
+ * Fail-closed: the generator re-applies this and then asserts nothing sensitive
+ * survived. Nothing here must EMIT a literal `OSS{` (the leak-hunt ctf-flag
+ * regex would match a placeholder that contains it), so placeholders are plain.
+ *
+ * Demo identities that may appear (training data, not secrets): the OopsSec
+ * public demo users and the RealSec dev demo accounts, all @example.com. Any
+ * other email (e.g. a real owner address) is masked.
+ */
+
+const DEMO_EMAILS = new Set([
+  "alice@example.com",
+  "bob@example.com",
+  "mallory@example.com",
+  "admin@example.com",
+  "admin@oss.com",
+  "parity.customer@example.com",
+  "parity.scorecard@example.com",
+  "parity.scoreadmin@example.com",
+  "parity.owner@example.com",
+  "parity.attacker@example.com",
+]);
+
+export function redactEvidence(input) {
+  if (input == null) return input;
+  let s = String(input);
+
+  // Hosts → stable placeholders (also keeps localhost out of committed data).
+  s = s
+    .replace(/https?:\/\/localhost:3211/g, "$OOPSSEC")
+    .replace(/https?:\/\/localhost:3210/g, "$REALSEC")
+    .replace(/https?:\/\/127\.0\.0\.1:3211/g, "$OOPSSEC")
+    .replace(/https?:\/\/127\.0\.0\.1:3210/g, "$REALSEC")
+    .replace(/https?:\/\/[a-z0-9-]+\.convex\.cloud/g, "$REALSEC_CONVEX");
+
+  // IP addresses (v4, compressed v6, ::1 loopback) and browser user-agents that
+  // appear in captured analytics / visit-log HTTP output. Runs AFTER the host
+  // rules above so localhost:3210/3211 keep their $REALSEC/$OOPSSEC placeholders.
+  s = s
+    .replace(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g, "[ip redacted]")
+    .replace(/\b(?:[0-9a-fA-F]{1,4}:){3,}[0-9a-fA-F]{0,4}\b/g, "[ip redacted]")
+    .replace(/::1\b/g, "[ip redacted]")
+    .replace(/Mozilla\/5\.0[^"\\<]*/g, "[user-agent redacted]");
+
+  // CTF flags, provider tokens, JWTs, hashes.
+  s = s
+    .replace(/OSS\{[^}]*\}/g, "[flag redacted]")
+    .replace(/hf_[A-Za-z0-9]+/g, "[token redacted]")
+    .replace(/eyJ[A-Za-z0-9._-]{10,}/g, "[jwt redacted]")
+    .replace(/\b[a-f0-9]{32,}\b/g, "[hash redacted]");
+
+  // Auth material in curl headers / Set-Cookie / bodies.
+  s = s
+    .replace(/(authorization:\s*Basic\s+)[^'"\s]+/gi, "$1<redacted>")
+    .replace(/(-H\s+['"]?authorization:\s*Bearer\s+)[^'"\s]+/gi, "$1$CLERK_TOKEN")
+    .replace(/(-H\s+['"]?cookie:\s*)[^'"]+/gi, "$1$SESSION_COOKIE")
+    .replace(/(authorization":\s*"Bearer\s+)[^"]+/gi, "$1$CLERK_TOKEN")
+    .replace(/((?:x-csrf-token|csrf-token|x-xsrf-token):\s*)[^'"\s,}<]+/gi, "$1$CSRF")
+    .replace(/((?:authToken|siem_session|__session|__client_uat|_vercel_jwt)=)[^;"'\s<]+/gi, "$1$SESSION_COOKIE")
+    .replace(/("?(?:password|secret|token|supportToken|apiKey|api_key)"?\s*[:=]\s*"?)[^"'\s,}&<]+/gi, "$1[redacted]");
+
+  // Local filesystem paths (home dirs, worktrees).
+  s = s
+    .replace(/\/Users\/[^/\s"']+/g, "~")
+    .replace(/\/home\/[^/\s"']+/g, "~")
+    // Negative lookahead keeps this idempotent: the replacement itself starts
+    // `file://[`, so a second pass must not re-match and append again.
+    .replace(/file:\/\/(?!\[)[^\s"'<>]+/g, "file://[path redacted]");
+
+  // Mask any non-demo email.
+  s = s.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, (m) =>
+    DEMO_EMAILS.has(m.toLowerCase()) ? m : "[email redacted]",
+  );
+
+  return s;
+}
+
+/** Throw if anything sensitive survived (fail-closed guard for the generator). */
+export function assertClean(s, where) {
+  const checks = [
+    [/OSS\{/, "OSS{ flag"],
+    [/hf_[A-Za-z0-9]/, "hf_ token"],
+    [/eyJ[A-Za-z0-9._-]{10,}/, "JWT"],
+    [/Bearer\s+(?!\$CLERK_TOKEN)[A-Za-z0-9._-]{12,}/, "bearer token"],
+    [/\/Users\/[A-Za-z0-9]/, "local path"],
+    [/\b\d{1,3}(?:\.\d{1,3}){3}\b/, "IP address"],
+    [/::1\b/, "IPv6 loopback"],
+    [/Mozilla\/5\.0/, "user-agent"],
+  ];
+  for (const [re, name] of checks) {
+    if (re.test(s)) throw new Error(`Redaction failed (${name}) in ${where}: ${s.slice(0, 120)}`);
+  }
+}

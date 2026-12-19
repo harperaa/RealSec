@@ -23,15 +23,20 @@ export const get = query({
   },
 });
 
+// scorecard:start profile-update
 /**
  * Update display name / bio. Only these two fields are writable (no mass
  * assignment); both are stored and rendered as plain text, never HTML.
  */
 export const update = mutation({
+  // Mass-assignment defence: the validator accepts ONLY displayName and bio.
+  // role / isAdmin / email / creditBalance args are rejected outright, so a
+  // user cannot self-promote or write privileged fields.
   args: { displayName: v.optional(v.string()), bio: v.optional(v.string()) },
   handler: async (ctx, { displayName, bio }) => {
     const user = await requireUser(ctx);
     await enforceRateLimit(ctx, `profile:${user._id}`, 10, 60_000);
+    // scorecard:end profile-update
     const patch: { displayName?: string; bio?: string } = {};
     if (displayName !== undefined) {
       const d = displayName.trim();
@@ -57,6 +62,7 @@ export const update = mutation({
 
 export const EXPORT_FIELDS = ["id", "email", "role", "displayName", "bio", "address"] as const;
 
+// scorecard:start profile-export
 /**
  * GDPR-style export of the caller's own data. Fields come from a fixed
  * allow-list (never a password or secret); errors are generic.
@@ -67,8 +73,11 @@ export const exportData = query({
     const user = await requireUserQuery(ctx);
     if (!format) fail("Missing required fields: format and fields");
     if (fields.length === 0) fail("Fields must be a non-empty array");
+    // Information-disclosure defence: an unknown/__proto__ field is rejected with
+    // one generic message — no diagnostics, stack or internal state is leaked.
     const allowed = new Set<string>(EXPORT_FIELDS);
     if (fields.some((f) => !allowed.has(f))) fail("Invalid field names in export request");
+    // scorecard:end profile-export
     const address = user.address ?? DEFAULT_ADDRESS;
     const values: Record<string, string> = {
       id: user._id,

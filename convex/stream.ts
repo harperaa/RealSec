@@ -41,12 +41,16 @@ export const adminGet = query({
   },
 });
 
+// scorecard:start stream-update
 /** Admin only (function-level authorization enforced server-side). */
 export const update = mutation({
   args: { liveVideoId: v.string() },
   handler: async (ctx, { liveVideoId }) => {
+    // BFLA defence: requireAdmin runs server-side on every call, so a
+    // non-privileged customer calling this mutation is refused ("Forbidden").
     await requireAdmin(ctx);
     if (!VIDEO_ID_RE.test(liveVideoId)) fail("liveVideoId must be a valid YouTube video id");
+    // scorecard:end stream-update
     const cfg = await ctx.db.query("streamConfig").first();
     if (!cfg) fail("Stream is not configured");
     await ctx.db.patch(cfg._id, { liveVideoId, updatedAt: Date.now() });

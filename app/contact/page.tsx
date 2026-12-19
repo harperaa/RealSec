@@ -2,7 +2,7 @@ import Header from "../components/Header";
 import Footer from "../components/Footer";
 import PageHero from "../components/PageHero";
 import Link from "next/link";
-import { GITHUB_REPO } from "@/lib/config";
+import { REALSEC_REPO } from "@/lib/config";
 
 // Static content kept verbatim from the OopsSec Store for visual parity.
 export default function Contact() {
@@ -48,7 +48,7 @@ export default function Contact() {
 
             <div className="grid gap-6 md:grid-cols-3">
               <Link
-                href={GITHUB_REPO}
+                href={REALSEC_REPO}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="group rounded-2xl border border-slate-200 bg-white p-6 transition-all hover:border-primary-300 hover:shadow-lg dark:border-slate-700 dark:bg-slate-800 dark:hover:border-primary-600"
@@ -92,7 +92,7 @@ export default function Contact() {
               </Link>
 
               <Link
-                href={`${GITHUB_REPO}/discussions`}
+                href={`${REALSEC_REPO}/discussions`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="group rounded-2xl border border-slate-200 bg-white p-6 transition-all hover:border-primary-300 hover:shadow-lg dark:border-slate-700 dark:bg-slate-800 dark:hover:border-primary-600"
@@ -138,7 +138,7 @@ export default function Contact() {
               </Link>
 
               <Link
-                href={`${GITHUB_REPO}/issues`}
+                href={`${REALSEC_REPO}/issues`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="group rounded-2xl border border-slate-200 bg-white p-6 transition-all hover:border-primary-300 hover:shadow-lg dark:border-slate-700 dark:bg-slate-800 dark:hover:border-primary-600"

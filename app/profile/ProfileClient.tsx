@@ -279,13 +279,17 @@ export default function ProfileClient() {
                 </div>
               )}
 
+              {/* scorecard:start profile-bio-render */}
               {profile.bio && (
                 <div>
                   <label className={LABEL_CLASS}>Bio</label>
-                  {/* Rendered as plain text: React escapes it, never parsed as HTML. */}
+                  {/* Self-XSS defence: the stored bio is rendered as a React text
+                      child, so React escapes it — it is never parsed as markup, and
+                      a stored script payload stays inert text, never a raw-HTML sink. */}
                   <div className={VALUE_CLASS}>{profile.bio}</div>
                 </div>
               )}
+              {/* scorecard:end profile-bio-render */}
 
               <div className="border-t border-slate-200 pt-6 dark:border-slate-700">
                 <h3 className="mb-4 text-lg font-semibold text-slate-900 dark:text-slate-100">
