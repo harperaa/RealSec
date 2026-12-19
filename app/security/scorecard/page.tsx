@@ -61,6 +61,72 @@ const RS_RESULT_STYLE = (rsClass: string) =>
     ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
     : "border-sky-500/40 bg-sky-500/10 text-sky-300";
 
+// Category pills. The 24 raw categories in the data are grouped into 10 display
+// groups (closely related categories share one label + colour). Colours are
+// chosen NOT to collide with the status pills (red = OopsSec exploited, emerald =
+// RealSec blocked, sky = RealSec not present) or the brand blue, and keep AA
+// contrast on the dark page. Access control keeps its established violet. Full
+// literal class strings (no interpolation) so Tailwind keeps them.
+const CATEGORY_GROUP: Record<string, { label: string; key: string }> = {
+  "Broken access control": { label: "Access control", key: "access" },
+  "Broken authentication": { label: "Authentication", key: "auth" },
+  "SQL injection": { label: "Injection", key: "injection" },
+  "XML external entity": { label: "Injection", key: "injection" },
+  "Cross-site scripting": { label: "XSS / CSRF", key: "xss" },
+  "CSRF": { label: "XSS / CSRF", key: "xss" },
+  "CSRF / XSS chain": { label: "XSS / CSRF", key: "xss" },
+  "Cryptographic failure": { label: "Cryptographic failure", key: "crypto" },
+  "Information disclosure": { label: "Information disclosure", key: "infodisc" },
+  "Sensitive data in logs": { label: "Information disclosure", key: "infodisc" },
+  "Secrets exposure": { label: "Information disclosure", key: "infodisc" },
+  "Exposed artifact": { label: "Information disclosure", key: "infodisc" },
+  "AI / prompt injection": { label: "AI security", key: "ai" },
+  "AI / supply chain": { label: "AI security", key: "ai" },
+  "AI rules-file backdoor": { label: "AI security", key: "ai" },
+  "Supply chain": { label: "Supply chain", key: "supply" },
+  "Vulnerable dependency": { label: "Supply chain", key: "supply" },
+  "Business logic": { label: "Business logic", key: "logic" },
+  "Race condition": { label: "Business logic", key: "logic" },
+  "Mass assignment": { label: "Business logic", key: "logic" },
+  "Open redirect": { label: "Request & file abuse", key: "request" },
+  "SSRF": { label: "Request & file abuse", key: "request" },
+  "Path traversal": { label: "Request & file abuse", key: "request" },
+  "Insecure file upload": { label: "Request & file abuse", key: "request" },
+};
+
+const CATEGORY_STYLE: Record<string, string> = {
+  access: "border-violet-500/40 bg-violet-500/10 text-violet-300",
+  auth: "border-amber-500/40 bg-amber-500/10 text-amber-300",
+  injection: "border-orange-500/40 bg-orange-500/10 text-orange-300",
+  xss: "border-pink-500/40 bg-pink-500/10 text-pink-300",
+  crypto: "border-cyan-500/40 bg-cyan-500/10 text-cyan-300",
+  infodisc: "border-teal-500/40 bg-teal-500/10 text-teal-300",
+  ai: "border-indigo-500/40 bg-indigo-500/10 text-indigo-300",
+  supply: "border-slate-400/40 bg-slate-400/10 text-slate-300",
+  logic: "border-yellow-500/40 bg-yellow-500/10 text-yellow-300",
+  request: "border-purple-500/40 bg-purple-500/10 text-purple-300",
+};
+
+// Legend order (one pill per display group).
+const CATEGORY_LEGEND: { key: string; label: string }[] = [
+  { key: "access", label: "Access control" },
+  { key: "auth", label: "Authentication" },
+  { key: "injection", label: "Injection" },
+  { key: "xss", label: "XSS / CSRF" },
+  { key: "crypto", label: "Cryptographic failure" },
+  { key: "infodisc", label: "Information disclosure" },
+  { key: "ai", label: "AI security" },
+  { key: "supply", label: "Supply chain" },
+  { key: "logic", label: "Business logic" },
+  { key: "request", label: "Request & file abuse" },
+];
+
+function CategoryPill({ category }: { category: string }) {
+  const g = CATEGORY_GROUP[category] ?? { label: category, key: "default" };
+  const cls = CATEGORY_STYLE[g.key] ?? "border-slate-500/40 bg-slate-500/10 text-slate-300";
+  return <Badge text={g.label} className={cls} />;
+}
+
 function CodeBlock({ label, text, tone }: { label: string; text: string; tone: string }) {
   return (
     <div className="mt-2">
@@ -367,10 +433,7 @@ function Row({ c }: { c: Challenge }) {
       <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-2 px-2 py-3 hover:bg-slate-800/30">
         <span className="w-8 shrink-0 text-right text-xs text-slate-500">#{c.n}</span>
         <span className="min-w-0 flex-1 text-sm text-slate-200">{c.name}</span>
-        {c.accessControl ? (
-          <Badge text="Access control" className="border-violet-500/40 bg-violet-500/10 text-violet-300" />
-        ) : null}
-        <span className="hidden text-xs text-slate-500 sm:inline">{c.category}</span>
+        <CategoryPill category={c.category} />
         <Badge text="OopsSec: exploited" className="border-red-500/40 bg-red-500/10 text-red-300" />
         <Badge text={`RealSec: ${c.rsResult}`} className={RS_RESULT_STYLE(c.rsClass)} />
         <span className="text-xs text-slate-600 transition-transform group-open:rotate-90">▶</span>
@@ -393,11 +456,6 @@ function Row({ c }: { c: Challenge }) {
             ) : null}
           </div>
           <p className="leading-relaxed break-words text-slate-300">{(c as { context?: string }).context}</p>
-        </div>
-
-        <div className="sm:hidden">
-          <span className="text-slate-500">Category: </span>
-          <span className="text-slate-400">{c.category}</span>
         </div>
 
         {notPresent ? <NotPresentPanel np={notPresent} /> : null}
@@ -487,11 +545,19 @@ export default function SecurityScorecardPage() {
             <Tile value={coverage.totalCells} label="evidence cells (curl + response + shot)" />
           </div>
 
-          <div className="mt-6 flex flex-wrap gap-2 text-[10px]">
-            <Badge text="Access control" className="border-violet-500/40 bg-violet-500/10 text-violet-300" />
-            <Badge text="OopsSec: exploited" className="border-red-500/40 bg-red-500/10 text-red-300" />
-            <Badge text="RealSec: blocked by a control" className={RS_RESULT_STYLE("control")} />
-            <Badge text="RealSec: not present" className={RS_RESULT_STYLE("architectural")} />
+          <div className="mt-6 space-y-2 text-[10px]">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="w-16 shrink-0 text-slate-500">Status</span>
+              <Badge text="OopsSec: exploited" className="border-red-500/40 bg-red-500/10 text-red-300" />
+              <Badge text="RealSec: blocked by a control" className={RS_RESULT_STYLE("control")} />
+              <Badge text="RealSec: not present" className={RS_RESULT_STYLE("architectural")} />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="w-16 shrink-0 text-slate-500">Category</span>
+              {CATEGORY_LEGEND.map((g) => (
+                <Badge key={g.key} text={g.label} className={CATEGORY_STYLE[g.key]} />
+              ))}
+            </div>
           </div>
 
           <div className="mt-8 rounded-lg border border-slate-800 bg-[#0d1220]">

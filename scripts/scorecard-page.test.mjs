@@ -88,6 +88,27 @@ test("the 10 access-control rows each carry a full OopsSec+RealSec matrix", () =
   }
 });
 
+test("every category maps to a display pill group, and the legend lists all groups", () => {
+  const categories = [...new Set(data.challenges.map((c) => c.category))];
+  // Each distinct category string must be a mapped key in the page's CATEGORY_GROUP,
+  // so no row renders an unstyled/fallback pill.
+  for (const cat of categories) {
+    assert.ok(pageSrc.includes(`"${cat}":`), `category ${JSON.stringify(cat)} is not mapped in CATEGORY_GROUP`);
+  }
+  // The legend lists exactly the 10 display groups (one pill each).
+  const groupLabels = [
+    "Access control", "Authentication", "Injection", "XSS / CSRF", "Cryptographic failure",
+    "Information disclosure", "AI security", "Supply chain", "Business logic", "Request & file abuse",
+  ];
+  for (const label of groupLabels) {
+    assert.ok(pageSrc.includes(`label: "${label}"`), `CATEGORY_LEGEND / group missing label ${label}`);
+  }
+  // One category pill per row: the old standalone access-control badge and the grey
+  // category text span were deduped into the single CategoryPill.
+  assert.ok(pageSrc.includes("<CategoryPill category={c.category} />"), "rows should render one CategoryPill");
+  assert.ok(!/text-slate-500 sm:inline">\{c\.category\}/.test(pageSrc), "old grey category text should be gone");
+});
+
 test("every row's context blurb comes from the ONE source file, in step with page data and scorecard.md", () => {
   // All 38 rows present in the single source, each a real 2–3 sentence blurb.
   for (let n = 1; n <= 38; n++) {
