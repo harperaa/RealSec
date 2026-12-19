@@ -1,0 +1,58 @@
+name: PQ deploy gate
+
+# Post-deploy check: verify the LIVE site negotiates the hybrid post-quantum
+# key-exchange group (X25519MLKEM768). It REACTS to a deployment; it never
+# creates one — there is no `vercel deploy` step, no deploy of any kind, and the
+# token is read-only. `scripts/pq-check.mjs` exits non-zero only when a link we
+# control (our site, or this Node TLS client) is classical; vendor-classical
+# links (Stripe API, GitHub) are reported, never failing. See
+# docs/security/POST-QUANTUM.md.
+
+on:
+  # Fires when a deployment provider (e.g. Vercel) reports a deployment status.
+  deployment_status:
+  # Manual run against any live URL — the post-deploy check when the provider
+  # does not emit GitHub deployment statuses.
+  workflow_dispatch:
+    inputs:
+      site:
+        description: "Live site URL to check (e.g. https://realsec.vercel.app)"
+        required: true
+        type: string
+
+# Read-only: this job must not be able to write to the repo or trigger a deploy.
+permissions:
+  contents: read
+
+jobs:
+  pq-gate:
+    # On deployment_status, only run for a SUCCESSFUL deployment that carries an
+    # environment_url. On manual dispatch, always run.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.deployment_status.state == 'success' &&
+       github.event.deployment_status.environment_url != '')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # Node 24 (OpenSSL 3.5+) so this runner's TLS client offers the hybrid
+          # and can name the negotiated group (needs Node >= 24.19.0).
+          node-version: '24'
+          check-latest: true
+      - name: Post-quantum key-exchange gate (live site must negotiate the hybrid)
+        # Values flow through the environment and are quoted, never interpolated
+        # into the script body — no Actions script injection.
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_SITE: ${{ inputs.site }}
+          DEPLOY_URL: ${{ github.event.deployment_status.environment_url }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            SITE="$INPUT_SITE"
+          else
+            SITE="$DEPLOY_URL"
+          fi
+          echo "Checking live site: $SITE"
+          node scripts/pq-check.mjs --site "$SITE"
