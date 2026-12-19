@@ -55,9 +55,14 @@ diff measures layout, not volatile data:
 
 Google is enabled as a sign-in method on the **dev** Clerk instance (shared dev
 credentials). The custom `/login` and `/signup` forms render a "Continue with
-Google" / "Sign up with Google" button (above the email/password fields, with an
-"or" divider) that runs Clerk's `oauth_google` flow via
-`authenticateWithRedirect` → `/sso-callback` (`AuthenticateWithRedirectCallback`).
+Google" / "Sign up with Google" button with an "or" divider that runs Clerk's
+`oauth_google` flow via `authenticateWithRedirect` → `/sso-callback`
+(`AuthenticateWithRedirectCallback`). On `/signup` the Google button sits above
+the email/password fields; on `/login` the sign-in widget was reordered (owner
+request) so the order top-to-bottom is demo-credentials box → Email → Password →
+"Forgot password?" → **Sign In** → "or" divider → **Continue with Google** — the
+Google button is last, after the Sign In button, and stays `type="button"` so
+pressing Enter in the password field still submits the email/password flow.
 OopsSec had **no** social login, so this is an intentional **branding/SSO
 deviation**: `/login` and `/signup` gain the Google button and divider, which
 shifts the form layout versus OopsSec. Both routes are therefore treated as
