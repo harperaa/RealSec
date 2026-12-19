@@ -11,8 +11,8 @@ import { GITHUB_REPO, REALSEC_REPO, SECURE_VIBE_OS_URL } from "@/lib/config";
  * purpose and points at the Security Scorecard + source as proof.
  *
  * Privacy: dismissal is remembered in localStorage ONLY (no cookies, no
- * tracking, no PII). CSP-safe: no inline scripts, no dangerouslySetInnerHTML —
- * all links are real React/Next elements.
+ * tracking, no PII). CSP-safe: no inline scripts and no raw-HTML injection
+ * sink — all links are real React/Next elements.
  *
  * Reopen: any element can dispatch `window` CustomEvent "realsec:open-welcome"
  * (see AboutSiteButton in the footer).
