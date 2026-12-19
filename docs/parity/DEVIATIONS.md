@@ -6,6 +6,23 @@ one is either a vulnerability or CTF artefact that must not be copied, or a
 consequence of running on Clerk/Convex instead of the original's hand-rolled
 auth and SQLite.
 
+## Brand colour — RealSec blue vs OopsSec green (intentional visual deviation)
+
+RealSec's brand/primary colour is **blue** (`--color-primary-*` = Tailwind blue,
+`#2563eb`; `--color-secondary-*` = Tailwind indigo for gradient accents, in
+`app/globals.css`), where upstream OopsSec is **green**. This is a deliberate
+visual deviation so the two stores are unmistakable in side-by-side evidence:
+**blue = RealSec, green = OopsSec**. The change is token-level — logo, nav,
+buttons, links, focus rings and header/footer all read from `primary-*`/
+`secondary-*`, so they turn blue without touching component markup. **Semantic
+colours stay semantic:** on `/security/scorecard` green = pass/blocked/success and
+red = failure are unchanged, and in-app success states (order-confirmed
+checkmark, "profile saved" banner, SIEM "healthy" status) stay green because
+green there means *success*, not *brand*. The RealSec brand blue was chosen not
+to collide with the scorecard's sky/cyan "info" or indigo SIEM accents. OopsSec
+(the local-only reference copy) keeps its green and is never changed. This
+deviation is not scored in the 37-route parity pass/fail.
+
 ## Normalised before comparison (both sides)
 
 `scripts/parity/run.mjs` applies the same treatment to both apps so the
