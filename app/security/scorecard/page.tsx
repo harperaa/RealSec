@@ -127,6 +127,16 @@ function CategoryPill({ category }: { category: string }) {
   return <Badge text={g.label} className={cls} />;
 }
 
+// Two-column evidence layout: OopsSec panels (red) on the LEFT, RealSec panels
+// (green) on the RIGHT, with the SAME actor (legit / attacker) aligned side by
+// side. Desktop places cells by site→column and actor→row with literal Tailwind
+// classes; on narrow screens the grid collapses to one column and, because the
+// cells are rendered in source order (all OopsSec cells first), OopsSec comes
+// first. Panel colours are unchanged — the frame identifies the site, the verdict
+// text inside identifies the outcome.
+const COL_START: Record<string, string> = { OopsSec: "lg:col-start-1", RealSec: "lg:col-start-2" };
+const ROW_START = ["lg:row-start-1", "lg:row-start-2", "lg:row-start-3"];
+
 function CodeBlock({ label, text, tone }: { label: string; text: string; tone: string }) {
   return (
     <div className="mt-2">
@@ -428,6 +438,18 @@ function Row({ c }: { c: Challenge }) {
   const snippet = (c as { controlSnippet?: Snippet }).controlSnippet;
   const testScripts = (c as { testScripts?: TestScriptBlock[] }).testScripts;
   const notPresent = (c as { notPresent?: NotPresent | null }).notPresent;
+  // Actor rows present in this row's cells, in display order (legit on top,
+  // attacker below). A cell's grid row is the index of its actor here, so the
+  // same actor lines up across the OopsSec and RealSec columns even when one
+  // side is missing an actor (e.g. no OopsSec legit cell).
+  const actorsPresent = matrix
+    ? (["legit", "attack"] as const).filter((a) =>
+        c.cells.some((x) => x.slot === `oss-${a}` || x.slot === `rs-${a}`),
+      )
+    : [];
+  const hasOss = matrix && c.cells.some((x) => x.slot.startsWith("oss-"));
+  const hasRs = matrix && c.cells.some((x) => x.slot.startsWith("rs-"));
+  const twoSite = hasOss && hasRs;
   return (
     <details className="group border-b border-slate-800/70">
       <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-2 px-2 py-3 hover:bg-slate-800/30">
@@ -461,10 +483,29 @@ function Row({ c }: { c: Challenge }) {
         {notPresent ? <NotPresentPanel np={notPresent} /> : null}
 
         {matrix ? (
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-            {c.cells.map((cell) => (
-              <CellCard key={cell.slot} cell={cell as Cell} n={c.n} />
-            ))}
+          <div>
+            {twoSite ? (
+              <div className="mb-2 hidden grid-cols-2 gap-3 lg:grid">
+                <div className="text-[11px] font-semibold tracking-wide text-red-300 uppercase">
+                  OopsSec — local vulnerable reference copy (never deployed)
+                </div>
+                <div className="text-[11px] font-semibold tracking-wide text-emerald-300 uppercase">
+                  RealSec — this app
+                </div>
+              </div>
+            ) : null}
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+              {c.cells.map((cell) => {
+                const actor = (cell as Cell).slot.endsWith("-attack") ? "attack" : "legit";
+                const colCls = (cell as Cell).site === "OopsSec" ? COL_START.OopsSec : COL_START.RealSec;
+                const rowCls = ROW_START[Math.max(0, actorsPresent.indexOf(actor))] ?? "";
+                return (
+                  <div key={cell.slot} className={`${colCls} ${rowCls}`}>
+                    <CellCard cell={cell as Cell} n={c.n} />
+                  </div>
+                );
+              })}
+            </div>
           </div>
         ) : (
           <>

@@ -109,6 +109,27 @@ test("every category maps to a display pill group, and the legend lists all grou
   assert.ok(!/text-slate-500 sm:inline">\{c\.category\}/.test(pageSrc), "old grey category text should be gone");
 });
 
+test("the matrix is a two-column OopsSec-left / RealSec-right, actor-aligned layout that collapses OopsSec-first", () => {
+  // Column placement by site, row placement by actor — literal Tailwind classes.
+  assert.ok(/COL_START[^\n]*OopsSec:\s*"lg:col-start-1"/.test(pageSrc), "OopsSec maps to the left column (lg:col-start-1)");
+  assert.ok(/RealSec:\s*"lg:col-start-2"/.test(pageSrc), "RealSec maps to the right column (lg:col-start-2)");
+  assert.ok(/ROW_START\s*=\s*\[\s*"lg:row-start-1"/.test(pageSrc), "actors place by lg:row-start-*");
+  assert.ok(/actorsPresent\.indexOf\(actor\)/.test(pageSrc), "a cell's row is its actor's index, so the same actor aligns across columns");
+  // Desktop-only column headers, OopsSec first, shown only for a true two-site matrix.
+  assert.ok(/OopsSec — local vulnerable reference copy \(never deployed\)/.test(pageSrc), "left header labels the OopsSec column");
+  assert.ok(/RealSec — this app/.test(pageSrc), "right header labels the RealSec column");
+  assert.ok(/twoSite \?/.test(pageSrc), "column headers render only for a two-site matrix");
+  // The base grid is single-column (mobile) and the cells render in source order,
+  // so every OopsSec cell precedes every RealSec cell on a narrow screen.
+  for (const c of data.challenges) {
+    if (!c.cells || c.cells.length < 2) continue;
+    const firstRs = c.cells.findIndex((x) => x.site === "RealSec");
+    if (firstRs === -1) continue;
+    const anyOssAfter = c.cells.slice(firstRs).some((x) => x.site === "OopsSec");
+    assert.ok(!anyOssAfter, `#${c.n} cells must be OopsSec-first in source order (mobile collapse order)`);
+  }
+});
+
 test("every row's context blurb comes from the ONE source file, in step with page data and scorecard.md", () => {
   // All 38 rows present in the single source, each a real 2–3 sentence blurb.
   for (let n = 1; n <= 38; n++) {
