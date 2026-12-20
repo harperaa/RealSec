@@ -25,6 +25,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { maskScreenshotText, MASK_RULES, IN_PAGE_SCRUB, VISIBLE_FLAG_MASK } from "./security/mask-flags.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA_PATH = path.join(ROOT, "docs", "security", "scorecard-data.json");
@@ -64,11 +65,16 @@ test("scorecard data covers all 38 challenges with required fields", () => {
     assert.match(c.cwe, /^CWE-\d+$/, `#${c.n} cwe must look like CWE-123`);
     if (c.cells && c.cells.length > 0) {
       for (const cell of c.cells) {
-        // `shot` is intentionally optional now — only UI cells carry one.
         for (const f of ["slot", "site", "role", "verdict", "curl", "output"]) {
           assert.ok(cell[f] !== undefined && cell[f] !== "", `#${c.n} ${cell.slot} missing ${f}`);
         }
-        assert.equal(typeof cell.uiView, "boolean", `#${c.n} ${cell.slot} missing uiView flag`);
+        // Ordered step shots: a cell carries `shots: [{src, caption}]`.
+        assert.ok(Array.isArray(cell.shots), `#${c.n} ${cell.slot} missing shots array`);
+        cell.shots.forEach((s, i) => {
+          assert.ok(s && typeof s.src === "string" && s.src, `#${c.n} ${cell.slot} shots[${i}] missing src`);
+          assert.equal(typeof s.caption, "string", `#${c.n} ${cell.slot} shots[${i}] missing caption`);
+        });
+        assert.equal(cell.uiView, cell.shots.length > 0, `#${c.n} ${cell.slot} uiView must equal has-shots`);
         assert.ok(["OopsSec", "RealSec"].includes(cell.site), `#${c.n} ${cell.slot} bad site`);
       }
     } else {
@@ -212,11 +218,15 @@ test("page renders curl/response/proof as text children and uses no raw HTML inj
   assert.ok(/\{text\}/.test(pageSrc), "CodeBlock renders its text as a child");
 });
 
-test("the page shows an image only for a UI cell, else the 'No UI view — API-level only' label", () => {
-  // The <img> is gated on cell.shot, and the fallback is the API-level label —
-  // never a screenshot of the response. (curl + response stay as text blocks.)
-  assert.ok(/cell\.shot \? \(/.test(pageSrc), "image is gated on cell.shot");
-  assert.ok(/No UI view — API-level only\./.test(pageSrc), "page shows the API-level-only label when there is no UI shot");
+test("the page renders the step shots as a numbered sequence, with the API-level fallback", () => {
+  // Images are gated on cell.shots, each rendered with a Step N label + caption;
+  // the fallback for a (now rare) shot-less cell is the API-level label.
+  assert.ok(/cell\.shots && cell\.shots\.length > 0 \? \(/.test(pageSrc), "image sequence is gated on cell.shots");
+  assert.ok(/cell\.shots\.map\(\(s, i\) =>/.test(pageSrc), "page maps each shot to a step");
+  assert.ok(/Step \{i \+ 1\}/.test(pageSrc), "page numbers each step");
+  assert.ok(/src=\{s\.src\}/.test(pageSrc), "page renders each step image by its src");
+  assert.ok(/\{s\.caption\}/.test(pageSrc), "page renders each step's caption");
+  assert.ok(/No UI view — API-level only\./.test(pageSrc), "page keeps the API-level-only fallback label");
   const rendered = renderToStaticMarkup(
     React.createElement("p", { className: "italic" }, "No UI view — API-level only."),
   );
@@ -239,8 +249,13 @@ test("no OSS{ / credential / token / cookie / local path in the data — curl AN
     [/Mozilla\/5\.0/, "browser user-agent"],
   ];
   for (const cell of allCells) {
-    for (const field of ["curl", "output", "note", "role", "verdict"]) {
-      const v = cell[field] || "";
+    const fields = { curl: cell.curl, output: cell.output, note: cell.note, role: cell.role, verdict: cell.verdict };
+    // Step captions are on-page text too — scan them the same way.
+    (cell.shots || []).forEach((s, i) => {
+      fields[`shots[${i}].caption`] = s.caption || "";
+    });
+    for (const [field, v0] of Object.entries(fields)) {
+      const v = v0 || "";
       for (const [re, name] of forbidden) {
         assert.ok(!re.test(v), `#${name} leaked in a ${field}: ${v.slice(0, 80)}`);
       }
@@ -271,45 +286,41 @@ test("no OSS{ / credential / token / cookie / local path in the data — curl AN
   }
 });
 
-test("a cell carries an image ONLY when it is a real application-UI screenshot; API-level cells have none", () => {
+test("every step shot is a committed JPEG under /security/scorecard/, and uiView tracks shots", () => {
   assert.ok(allCells.length >= 100, `expected a rich matrix, got ${allCells.length} cells`);
   for (const cell of allCells) {
-    if (cell.shot) {
-      // Owner rule: an image is only ever a screenshot of the live app UI the
-      // actor sees — flagged uiView by the capture, which never screenshots a
-      // curl/terminal/response body. The shot may sit ALONGSIDE the curl +
-      // response text (a combined cell) or be a pure page-navigation cell.
-      assert.equal(cell.uiView, true, `${cell.slot} has a shot but is not flagged uiView`);
-      assert.ok(cell.shot.startsWith("/security/scorecard/"), `bad shot path ${cell.shot}`);
-      assert.ok(fs.existsSync(path.join(ROOT, "public", cell.shot)), `missing committed image ${cell.shot}`);
-    } else {
-      // No screenshot of a curl command, terminal output or a response body.
-      assert.equal(cell.uiView, false, `${cell.slot} has no shot but is flagged uiView`);
+    assert.equal(cell.uiView, cell.shots.length > 0, `${cell.slot} uiView must equal has-shots`);
+    for (const s of cell.shots) {
+      assert.ok(s.src.startsWith("/security/scorecard/"), `bad shot path ${s.src}`);
+      assert.ok(fs.existsSync(path.join(ROOT, "public", s.src)), `missing committed image ${s.src}`);
     }
   }
+  // The owner's goal: most executed cells now carry a MULTI-step chain, not a
+  // lone screenshot. Assert a healthy number of cells show more than one step.
+  const multi = allCells.filter((c) => c.shots.length >= 2).length;
+  assert.ok(multi >= 10, `expected many cells to show a multi-step chain, got ${multi}`);
 });
 
-test("curl + response text ALWAYS stay — a UI cell keeps them even when it also has a screenshot", () => {
+test("curl + response text ALWAYS stay alongside the step shots", () => {
   // The owner rule: curl + result text stay as text for BOTH sites in every
-  // cell; a UI screenshot is ADDED where the product has a page. So at least
-  // some UI cells carry a real response (not a bare "Rendered page" note).
-  const combined = allCells.filter((c) => c.shot && c.curl && !/^Rendered page\b/.test(c.output));
-  assert.ok(combined.length > 0, "expected combined cells with both a response body AND a UI screenshot");
+  // cell; the step screenshots are ADDED. So at least some cells carry a real
+  // response body (not a bare "Rendered page" note) together with their shots.
+  const combined = allCells.filter((c) => c.shots.length > 0 && c.curl && !/^Rendered page\b/.test(c.output));
+  assert.ok(combined.length > 0, "expected cells with both a response body AND step screenshots");
   for (const c of combined) {
-    assert.ok(c.curl.length > 0, "combined cell must keep its curl text");
-    assert.ok(c.output.length > 0, "combined cell must keep its response text");
+    assert.ok(c.curl.length > 0, "cell must keep its curl text");
+    assert.ok(c.output.length > 0, "cell must keep its response text");
   }
 });
 
-test("no committed scorecard image is orphaned — every .jpg is a referenced UI/SIEM shot", () => {
+test("no committed scorecard image is orphaned — every .jpg is a referenced step/SIEM shot", () => {
   const referenced = new Set();
-  for (const cell of allCells) if (cell.shot) referenced.add(path.basename(cell.shot));
+  for (const cell of allCells) for (const s of cell.shots) referenced.add(path.basename(s.src));
   for (const c of data.challenges) if (c.siem && c.siem.shot) referenced.add(path.basename(c.siem.shot));
   const onDisk = fs.existsSync(SHOTS_DIR) ? fs.readdirSync(SHOTS_DIR).filter((f) => f.endsWith(".jpg")) : [];
-  for (const f of onDisk) assert.ok(referenced.has(f), `orphaned committed image (not referenced by any UI cell or SIEM panel): ${f}`);
-  // Every committed image is a real UI/SIEM screenshot; no curl/response panels.
-  const uiShots = allCells.filter((c) => c.shot).length;
-  assert.ok(uiShots >= 5, `expected application-UI cell shots, got ${uiShots}`);
+  for (const f of onDisk) assert.ok(referenced.has(f), `orphaned committed image (not referenced by any step or SIEM panel): ${f}`);
+  const stepShots = allCells.reduce((a, c) => a + c.shots.length, 0);
+  assert.ok(stepShots >= 100, `expected a rich set of step shots, got ${stepShots}`);
   assert.equal(onDisk.length, referenced.size, "committed images and referenced shots must match 1:1");
 });
 
@@ -338,6 +349,47 @@ test("committed scorecard images carry no flag — bytes, and OCR when tesseract
       assert.ok(!/OSS\{/.test(text), `${f} OCR text contains OSS{`);
     }
   }
+});
+
+test("the shared flag mask turns OSS{…} into a VISIBLE placeholder carrying no literal OSS{", () => {
+  const masked = maskScreenshotText("before OSS{abc_DEF-123} after");
+  assert.ok(!/OSS\{/.test(masked), "masked text must not contain a literal OSS{");
+  assert.ok(masked.includes(VISIBLE_FLAG_MASK), "flag becomes the visible placeholder, so a viewer sees it was redacted");
+  assert.equal(VISIBLE_FLAG_MASK, "OSS[ redacted ]");
+  // Other secrets are masked the same way.
+  assert.ok(!/hf_[A-Za-z0-9]/.test(maskScreenshotText("tok hf_abcDEF123456 x")), "hf_ token masked");
+  assert.ok(!/eyJ[A-Za-z0-9._-]{10,}/.test(maskScreenshotText("jwt eyJhbGciOiJIUzI1NiI9.x y")), "jwt masked");
+  assert.ok(!/\b\d{1,3}(?:\.\d{1,3}){3}\b/.test(maskScreenshotText("ip 203.0.113.9 here")), "ipv4 masked");
+  assert.ok(!/::1\b/.test(maskScreenshotText("loop ::1 here")), "ipv6 loopback masked");
+  const cookieMasked = maskScreenshotText("cookie authToken=deadbeefcafe1234; path=/");
+  assert.ok(!/deadbeefcafe1234/.test(cookieMasked) && /\[cookie redacted\]/.test(cookieMasked), "session cookie value masked");
+  // Idempotent: masking the mask leaves it unchanged, so a re-run never grows it.
+  assert.equal(maskScreenshotText(masked), masked, "masking is idempotent");
+});
+
+test("the capture masks the DOM before EVERY screenshot, fails closed, and shares one rule set", () => {
+  const cap = fs.readFileSync(CAPTURE_PATH, "utf8");
+  assert.ok(/from "\.\.\/security\/mask-flags\.mjs"/.test(cap), "capture imports the shared mask module");
+  // shoot() masks the page and refuses to write if anything survives.
+  const shoot = cap.slice(cap.indexOf("async function shoot("), cap.indexOf("async function renderPanel("));
+  assert.ok(/maskFlags\(page\)/.test(shoot), "shoot() runs the in-page mask before writing");
+  assert.ok(/refusing to write/.test(shoot), "shoot() fails closed when a secret survives");
+  // Every committed screenshot goes through shoot() or siemShoot() — both mask
+  // first — so there is no raw page.screenshot() that skips masking.
+  const rawShots = (cap.match(/\.screenshot\(/g) || []).length;
+  const inShoot = (shoot.match(/\.screenshot\(/g) || []).length;
+  const siem = cap.slice(cap.indexOf("async function siemShoot("));
+  const siemBody = siem.slice(0, siem.indexOf("\n}\n") + 3 || 1600);
+  const inSiem = (siemBody.match(/\.screenshot\(/g) || []).length;
+  assert.equal(rawShots, inShoot + inSiem, "all page.screenshot() calls live inside shoot()/siemShoot()");
+  assert.ok(/refusing to write/.test(siemBody), "siemShoot() also fails closed");
+  // The OSS{ visible-mask rule is in the shared rule set, and the in-page scrub
+  // walks every text node (so flags in page text are masked, not just in curl).
+  assert.ok(
+    MASK_RULES.some(([src, , rep]) => src.includes("OSS") && src.includes("{") && rep === VISIBLE_FLAG_MASK),
+    "MASK_RULES includes the OSS{ → visible-mask rule",
+  );
+  assert.ok(typeof IN_PAGE_SCRUB === "string" && IN_PAGE_SCRUB.includes("NodeFilter.SHOW_TEXT"), "the in-page scrub walks text nodes");
 });
 
 const GAPS_MD_PATH = path.join(ROOT, "docs", "security", "scorecard-logging-gaps.md");

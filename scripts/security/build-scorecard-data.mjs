@@ -629,22 +629,27 @@ function contextFor(n) {
 
 function cleanCell(c, where) {
   const out = {};
-  for (const k of ["slot", "site", "role", "verdict", "note", "curl", "output", "shot"]) {
+  for (const k of ["slot", "site", "role", "verdict", "note", "curl", "output"]) {
     const v = c[k] == null ? "" : String(c[k]);
-    const r = k === "shot" || k === "slot" || k === "site" ? v : redactEvidence(v);
+    const r = k === "slot" || k === "site" ? v : redactEvidence(v);
     assertClean(r, `${where} ${k}`);
     out[k] = r;
   }
-  // Screenshot policy (owner rule): a cell carries an image ONLY when the
-  // capture took a real screenshot of the application UI — the page the actor
-  // sees in the product (record()'s `ui` navigation, or the ossPage/rsPage
-  // rendered-page path). The capture flags those with `uiView` + a committed
-  // shot path and never screenshots a curl command, terminal or response body.
-  // The curl + response always stay as text. Trust that flag here; drop any
-  // stray shot on a non-UI cell as defence. A non-UI cell shows no image and the
-  // page labels it "No UI view — API-level only".
-  out.uiView = !!c.uiView && out.shot !== "";
-  if (!out.uiView) out.shot = "";
+  // Ordered step shots (owner rule): each cell carries `shots: [{src, caption}]`
+  // — a numbered sequence of UI / DevTools screenshots telling that leg of the
+  // chain. The curl + response ALWAYS also stay as text. Each caption is
+  // re-redacted fail-closed here; every src is a committed JPEG under
+  // /security/scorecard/ (existence is checked by the caller). uiView is simply
+  // "has at least one step shot".
+  const rawShots = Array.isArray(c.shots) ? c.shots : [];
+  out.shots = rawShots
+    .filter((s) => s && s.src)
+    .map((s, i) => {
+      const caption = redactEvidence(String(s.caption == null ? "" : s.caption));
+      assertClean(caption, `${where} shots[${i}].caption`);
+      return { src: String(s.src), caption };
+    });
+  out.uiView = out.shots.length > 0;
   return out;
 }
 
@@ -757,10 +762,12 @@ function main() {
       if (!row || !Array.isArray(row.cells) || row.cells.length === 0)
         throw new Error(`Missing captured cells for #${n} — re-run the capture script.`);
       const cells = row.cells.map((c) => cleanCell(c, `#${n} ${c.slot}`));
-      // Every referenced screenshot must exist.
+      // Every referenced step screenshot must exist on disk.
       for (const c of cells) {
-        if (c.shot && !fs.existsSync(path.join(ROOT, "public", c.shot.replace(/^\//, ""))))
-          throw new Error(`#${n}: screenshot ${c.shot} is missing on disk`);
+        for (const s of c.shots) {
+          if (!fs.existsSync(path.join(ROOT, "public", s.src.replace(/^\//, ""))))
+            throw new Error(`#${n} ${c.slot}: step screenshot ${s.src} is missing on disk`);
+        }
       }
       const rsClass = RS_CLASS[n];
       const ossAttack = cells.find((c) => c.slot === "oss-attack");
@@ -822,6 +829,7 @@ function main() {
     inspection: challenges.filter((c) => c.label === "Inspection").length,
     accessControl: challenges.filter((c) => c.accessControl).length,
     totalCells: exec.reduce((a, c) => a + c.cells.length, 0),
+    totalShots: exec.reduce((a, c) => a + c.cells.reduce((b, x) => b + (x.shots ? x.shots.length : 0), 0), 0),
     siemShown: challenges.filter((c) => c.siem && c.siem.shown).length,
     siemScreenshot: challenges.filter((c) => c.siem && c.siem.shot).length,
     loggingGaps: challenges.filter((c) => c.siem && c.siem.gap).length,
@@ -858,7 +866,7 @@ function main() {
   console.log(
     `✓ wrote ${path.relative(ROOT, OUT)} — ${challenges.length} challenges, ${coverage.executedMatrix} with a cell matrix ` +
       `(${coverage.controlRefused} control-refused, ${coverage.noEquivalentSurface} no-equivalent-surface, ${coverage.featureRemoved} feature-removed), ` +
-      `${coverage.totalCells} cells, no OSS{ in output`,
+      `${coverage.totalCells} cells, ${coverage.totalShots} step shots, no OSS{ in output`,
   );
   console.log(
     `✓ SIEM: ${coverage.siemShown} row(s) show a recorded event, ${coverage.siemScreenshot} with a screenshot; ` +
