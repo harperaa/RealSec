@@ -74,7 +74,7 @@ export function hasUnmasked(s) {
  */
 export const IN_PAGE_SCRUB = `(RULES_DATA) => {
   document
-    .querySelectorAll("div.fixed.bottom-6.right-6, div.fixed.bottom-6.left-6, button.group.fixed")
+    .querySelectorAll("div.fixed.bottom-6.right-6, div.fixed.bottom-6.left-6, button.group.fixed, nextjs-portal, [data-nextjs-toast], [data-nextjs-dialog-overlay]")
     .forEach((el) => el.remove());
   const RULES = RULES_DATA.map(([src, flags, rep]) => [new RegExp(src, flags), rep]);
   const apply = (s) => RULES.reduce((acc, [re, rep]) => acc.replace(re, rep), s);

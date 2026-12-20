@@ -200,6 +200,30 @@ function CellCard({ cell, n }: { cell: Cell; n: number }) {
   );
 }
 
+// Inspection rows (#34–38) have no runtime cell; their evidence is the code /
+// config inspection, rendered per side as masked source panels.
+function InspectionShots({ shots, n, tone }: { shots?: Shot[]; n: number; tone: "oss" | "rs" }) {
+  if (!shots || shots.length === 0) return null;
+  const oss = tone === "oss";
+  return (
+    <ol className="mt-2 space-y-2">
+      {shots.map((s, i) => (
+        <li key={i}>
+          {s.caption ? <div className="mb-1 text-[11px] leading-snug break-words text-slate-400">{s.caption}</div> : null}
+          {/* eslint-disable-next-line @next/next/no-img-element -- static same-origin evidence JPEG, no optimization needed */}
+          <img
+            src={s.src}
+            alt={`${oss ? "OopsSec" : "RealSec"} inspection ${i + 1} for challenge #${n}`}
+            loading="lazy"
+            decoding="async"
+            className={`w-full rounded border ${oss ? "border-red-500/20" : "border-sky-500/20"}`}
+          />
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 type SiemEvent = {
   eventType: string;
   severity: string;
@@ -531,10 +555,12 @@ function Row({ c }: { c: Challenge }) {
                 OopsSec — local vulnerable reference copy (never deployed)
               </div>
               <p className="break-words text-slate-300">{(c as { ossProof?: string }).ossProof}</p>
+              <InspectionShots shots={(c as { inspection?: { oss?: Shot[] } }).inspection?.oss} n={c.n} tone="oss" />
             </div>
             <div className="rounded border border-sky-500/20 bg-sky-500/5 p-3">
               <div className="mb-1 font-semibold text-sky-300">RealSec · {c.rsResult}</div>
               <p className="break-words text-slate-300">{(c as { rsProof?: string }).rsProof}</p>
+              <InspectionShots shots={(c as { inspection?: { rs?: Shot[] } }).inspection?.rs} n={c.n} tone="rs" />
             </div>
           </>
         )}

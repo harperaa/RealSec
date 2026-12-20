@@ -31,6 +31,7 @@ import { redactEvidence, assertClean } from "./redact-evidence.mjs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, "..", "..");
 const CELLS = path.join(ROOT, "tmp", "scorecard-cells.json");
+const INSPECTION = path.join(ROOT, "tmp", "scorecard-inspection.json");
 const OUT = path.join(ROOT, "docs", "security", "scorecard-data.json");
 const CONTEXT = path.join(ROOT, "docs", "security", "scorecard-context.json");
 const SCORECARD_MD = path.join(ROOT, "docs", "security", "scorecard.md");
@@ -653,6 +654,28 @@ function cleanCell(c, where) {
   return out;
 }
 
+// Inspection rows (#34–38) prove themselves by code/config, not a request.
+// captureInspection() renders source/config panels for BOTH sides into
+// tmp/scorecard-inspection.json; attach them (fail-closed redacted captions,
+// each image checked on disk) so the page shows the inspection per side.
+function buildInspection(n, inspectStore, where) {
+  const spec = inspectStore && inspectStore[n];
+  if (!spec) return null;
+  const clean = (list) =>
+    (Array.isArray(list) ? list : [])
+      .filter((s) => s && s.src)
+      .map((s, i) => {
+        if (!fs.existsSync(path.join(ROOT, "public", String(s.src).replace(/^\//, ""))))
+          throw new Error(`${where}: inspection screenshot ${s.src} is missing on disk`);
+        const caption = redactEvidence(String(s.caption == null ? "" : s.caption));
+        assertClean(caption, `${where} inspection[${i}].caption`);
+        return { src: String(s.src), caption };
+      });
+  const oss = clean(spec.oss);
+  const rs = clean(spec.rs);
+  return oss.length || rs.length ? { oss, rs } : null;
+}
+
 // Regenerate the "Challenge context" block in scorecard.md from the SAME data
 // the page uses, between anchor comments, so the doc never drifts from the page.
 const MD_START = "<!-- scorecard:context:start -->";
@@ -750,6 +773,7 @@ function main() {
     throw new Error(`Missing ${path.relative(ROOT, CELLS)} — run scripts/parity/capture-scorecard-exploits.mjs first.`);
   }
   const store = JSON.parse(fs.readFileSync(CELLS, "utf8"));
+  const inspectStore = fs.existsSync(INSPECTION) ? JSON.parse(fs.readFileSync(INSPECTION, "utf8")) : null;
 
   const order = [...Array(38)].map((_, i) => i + 1);
   const challenges = order.map((n) => {
@@ -811,6 +835,7 @@ function main() {
       test: m.test,
       writeup: m.writeup,
       cells: [],
+      inspection: buildInspection(n, inspectStore, `#${n}`),
       controlSnippet: buildSnippet(n),
       testScripts: buildTestScripts(m, n),
       notPresent: buildNotPresent(n),

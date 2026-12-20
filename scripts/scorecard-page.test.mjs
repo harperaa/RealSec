@@ -317,6 +317,11 @@ test("no committed scorecard image is orphaned — every .jpg is a referenced st
   const referenced = new Set();
   for (const cell of allCells) for (const s of cell.shots) referenced.add(path.basename(s.src));
   for (const c of data.challenges) if (c.siem && c.siem.shot) referenced.add(path.basename(c.siem.shot));
+  // Inspection rows (#34–38) reference their source/config panels via `inspection`.
+  for (const c of data.challenges)
+    if (c.inspection)
+      for (const side of ["oss", "rs"])
+        for (const s of c.inspection[side] || []) referenced.add(path.basename(s.src));
   const onDisk = fs.existsSync(SHOTS_DIR) ? fs.readdirSync(SHOTS_DIR).filter((f) => f.endsWith(".jpg")) : [];
   for (const f of onDisk) assert.ok(referenced.has(f), `orphaned committed image (not referenced by any step or SIEM panel): ${f}`);
   const stepShots = allCells.reduce((a, c) => a + c.shots.length, 0);
