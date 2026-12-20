@@ -41,7 +41,7 @@ export default function LoginForm() {
     signedIn && isAuthenticated && !redirect ? {} : "skip"
   );
 
-  // Post-login navigation: a validated same-origin path, else admin → /admin, others → /.
+  // Post-login navigation: an authorized destination (safeRedirect allowlist), else admin → /admin, others → /.
   useEffect(() => {
     if (!signedIn) return;
     if (redirect) {

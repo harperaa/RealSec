@@ -31,7 +31,7 @@
     "cwe": "CWE-639"
   },
   "7": {
-    "summary": "OopsSec's login accepts a redirect parameter and sends you anywhere after sign-in, including to a privileged internal page that then trusts the gate cookie. An attacker uses it to reach internal pages or to send victims to a look-alike site. RealSec's safeRedirect allows only same-origin relative paths.",
+    "summary": "OopsSec's login takes a redirect parameter and goes wherever it points after sign-in. That can send a victim to a look-alike site, and the writeup's own exploit uses a same-origin path: /internal/oauth/callback, a contrived 'OAuth callback' debug page with no real token exchange, which opens because login mints a cookie whenever a redirect is present. RealSec's safeRedirect honours only an allowlist of authorized post-login pages. Same-origin is required but not enough, so off-site, protocol-relative, backslash and unlisted internal paths all fall back to the default. RealSec needs no callback page of its own: Clerk runs the Google OAuth round-trip and its callback, and checks the return URL against its allowed redirect origins.",
     "owasp": "A01:2021 Broken Access Control",
     "cwe": "CWE-601"
   },

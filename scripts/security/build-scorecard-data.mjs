@@ -115,7 +115,7 @@ const META = {
   4: { category: "Exposed artifact", writeup: WRITEUP("exposed-git-repository"), control: "Nothing under public/ but assets; .git never served (proxy.ts).", test: "scripts/attacks/04-exposed-git-repository.test.mjs" },
   5: { category: "Exposed artifact", writeup: WRITEUP("exposed-mcp-config"), control: "No MCP config with credentials in the repo; /.mcp.json not served.", test: "scripts/attacks/05-exposed-mcp-config.test.mjs" },
   6: { category: "Broken access control", writeup: WRITEUP("idor-order-privacy-breach"), control: "Owner-or-admin check; not-yours = not-found (convex/orders.ts).", test: "scripts/attacks/06-insecure-direct-object-reference.test.mjs" },
-  7: { category: "Open redirect", writeup: WRITEUP("open-redirect-login-bypass"), control: "safeRedirect allows same-origin paths only (app/login/authShared.ts).", test: "scripts/attacks/07-open-redirect.test.mjs" },
+  7: { category: "Open redirect", writeup: WRITEUP("open-redirect-login-bypass"), control: "safeRedirect honours only allowlisted post-login pages (POST_LOGIN_DESTINATIONS, app/login/authShared.ts); same-origin alone is not enough, and Clerk checks the Google OAuth return against its allowed redirect origins.", test: "scripts/attacks/07-open-redirect.test.mjs" },
   8: { category: "Broken access control", writeup: WRITEUP("bola-wishlist-access"), control: "Owner/admin/public check on every read and write (convex/wishlists.ts).", test: "scripts/attacks/08-broken-object-level-authorization.test.mjs" },
   9: { category: "Broken access control", writeup: WRITEUP("live-stream-hijack"), control: "requireAdmin on update/adminGet; key masked (convex/stream.ts).", test: "scripts/attacks/09-broken-function-level-authorization.test.mjs" },
   10: { category: "Path traversal", writeup: WRITEUP("path-traversal-documents-api"), control: "No filesystem reads; ORD-<digits> allow-list, PDF in memory.", test: "scripts/attacks/10-path-traversal.test.mjs" },
@@ -229,7 +229,7 @@ const SIEM_MECH = {
   },
   clientSide: {
     reason:
-      "The control acts in-flow without rejecting a request (the redirect target is sanitised to same-origin, or the input is rendered as inert text), so there is no server-side security event.",
+      "The control acts in-flow without rejecting a request (an unauthorized redirect target falls back to the default page, or the input is rendered as inert text), so there is no server-side security event.",
     recommendation: "Low value — nothing is blocked server-side; the attack simply has no effect.",
     worth: false,
   },
