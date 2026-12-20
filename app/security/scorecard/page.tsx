@@ -33,6 +33,7 @@ export const metadata: Metadata = {
 };
 
 type Challenge = (typeof data.challenges)[number];
+type Shot = { src: string; caption: string };
 type Cell = {
   slot: string;
   site: string;
@@ -41,7 +42,7 @@ type Cell = {
   note: string;
   curl: string;
   output: string;
-  shot: string;
+  shots: Shot[];
   uiView: boolean;
 };
 
@@ -164,23 +165,62 @@ function CellCard({ cell, n }: { cell: Cell; n: number }) {
       {cell.note ? <p className="mt-1 text-[11px] leading-snug text-slate-500">{cell.note}</p> : null}
       <CodeBlock label="request · curl" text={cell.curl} tone="text-cyan-400" />
       {isRendered ? null : <CodeBlock label="response" text={cell.output} tone={oss ? "text-red-300" : "text-emerald-300"} />}
-      {cell.shot ? (
-        // eslint-disable-next-line @next/next/no-img-element -- static same-origin evidence JPEG, no optimization needed
-        <img
-          src={cell.shot}
-          alt={`${cell.site} ${cell.role} — the app UI for challenge #${n}`}
-          loading="lazy"
-          decoding="async"
-          className={`mt-2 w-full rounded border ${oss ? "border-red-500/20" : "border-emerald-500/20"}`}
-        />
+      {cell.shots && cell.shots.length > 0 ? (
+        // The chain for this leg, as a NUMBERED sequence of screenshots: one per
+        // meaningful step (a page the actor lands on, or a DevTools/Burp-style
+        // view of the request where the attack is a raw request). Every image is
+        // flag/secret-masked at capture time. The curl + response above stay as
+        // text; these pictures show what actually happens, step by step.
+        <ol className="mt-2 space-y-2">
+          {cell.shots.map((s, i) => (
+            <li key={i}>
+              <div className="mb-1 flex items-start gap-2">
+                <span
+                  className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${oss ? "bg-red-500/15 text-red-300" : "bg-emerald-500/15 text-emerald-300"}`}
+                >
+                  Step {i + 1}
+                </span>
+                {s.caption ? <span className="text-[11px] leading-snug break-words text-slate-400">{s.caption}</span> : null}
+              </div>
+              {/* eslint-disable-next-line @next/next/no-img-element -- static same-origin evidence JPEG, no optimization needed */}
+              <img
+                src={s.src}
+                alt={`${cell.site} ${cell.role} — step ${i + 1} for challenge #${n}`}
+                loading="lazy"
+                decoding="async"
+                className={`w-full rounded border ${oss ? "border-red-500/20" : "border-emerald-500/20"}`}
+              />
+            </li>
+          ))}
+        </ol>
       ) : (
-        // A screenshot appears ONLY when it is of the real application UI the
-        // actor sees. This cell's effect is at the API/header/crypto level with
-        // nothing rendered in the product, so there is no UI view — the curl and
-        // response above are the evidence, never a picture of that response.
         <p className="mt-2 text-[10px] text-slate-500 italic">No UI view — API-level only.</p>
       )}
     </div>
+  );
+}
+
+// Inspection rows (#34–38) have no runtime cell; their evidence is the code /
+// config inspection, rendered per side as masked source panels.
+function InspectionShots({ shots, n, tone }: { shots?: Shot[]; n: number; tone: "oss" | "rs" }) {
+  if (!shots || shots.length === 0) return null;
+  const oss = tone === "oss";
+  return (
+    <ol className="mt-2 space-y-2">
+      {shots.map((s, i) => (
+        <li key={i}>
+          {s.caption ? <div className="mb-1 text-[11px] leading-snug break-words text-slate-400">{s.caption}</div> : null}
+          {/* eslint-disable-next-line @next/next/no-img-element -- static same-origin evidence JPEG, no optimization needed */}
+          <img
+            src={s.src}
+            alt={`${oss ? "OopsSec" : "RealSec"} inspection ${i + 1} for challenge #${n}`}
+            loading="lazy"
+            decoding="async"
+            className={`w-full rounded border ${oss ? "border-red-500/20" : "border-sky-500/20"}`}
+          />
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -515,10 +555,12 @@ function Row({ c }: { c: Challenge }) {
                 OopsSec — local vulnerable reference copy (never deployed)
               </div>
               <p className="break-words text-slate-300">{(c as { ossProof?: string }).ossProof}</p>
+              <InspectionShots shots={(c as { inspection?: { oss?: Shot[] } }).inspection?.oss} n={c.n} tone="oss" />
             </div>
             <div className="rounded border border-sky-500/20 bg-sky-500/5 p-3">
               <div className="mb-1 font-semibold text-sky-300">RealSec · {c.rsResult}</div>
               <p className="break-words text-slate-300">{(c as { rsProof?: string }).rsProof}</p>
+              <InspectionShots shots={(c as { inspection?: { rs?: Shot[] } }).inspection?.rs} n={c.n} tone="rs" />
             </div>
           </>
         )}
@@ -688,7 +730,7 @@ export default function SecurityScorecardPage() {
               value={coverage.featureRemoved + coverage.noEquivalentSurface}
               label="no equivalent surface / feature removed"
             />
-            <Tile value={coverage.totalCells} label="evidence cells (curl + response + shot)" />
+            <Tile value={coverage.totalShots} label="step screenshots (ordered, masked)" />
           </div>
 
           <div className="mt-6 space-y-2 text-[10px]">

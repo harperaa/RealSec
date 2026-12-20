@@ -31,6 +31,7 @@ import { redactEvidence, assertClean } from "./redact-evidence.mjs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, "..", "..");
 const CELLS = path.join(ROOT, "tmp", "scorecard-cells.json");
+const INSPECTION = path.join(ROOT, "tmp", "scorecard-inspection.json");
 const OUT = path.join(ROOT, "docs", "security", "scorecard-data.json");
 const CONTEXT = path.join(ROOT, "docs", "security", "scorecard-context.json");
 const SCORECARD_MD = path.join(ROOT, "docs", "security", "scorecard.md");
@@ -629,23 +630,50 @@ function contextFor(n) {
 
 function cleanCell(c, where) {
   const out = {};
-  for (const k of ["slot", "site", "role", "verdict", "note", "curl", "output", "shot"]) {
+  for (const k of ["slot", "site", "role", "verdict", "note", "curl", "output"]) {
     const v = c[k] == null ? "" : String(c[k]);
-    const r = k === "shot" || k === "slot" || k === "site" ? v : redactEvidence(v);
+    const r = k === "slot" || k === "site" ? v : redactEvidence(v);
     assertClean(r, `${where} ${k}`);
     out[k] = r;
   }
-  // Screenshot policy (owner rule): a cell carries an image ONLY when the
-  // capture took a real screenshot of the application UI — the page the actor
-  // sees in the product (record()'s `ui` navigation, or the ossPage/rsPage
-  // rendered-page path). The capture flags those with `uiView` + a committed
-  // shot path and never screenshots a curl command, terminal or response body.
-  // The curl + response always stay as text. Trust that flag here; drop any
-  // stray shot on a non-UI cell as defence. A non-UI cell shows no image and the
-  // page labels it "No UI view — API-level only".
-  out.uiView = !!c.uiView && out.shot !== "";
-  if (!out.uiView) out.shot = "";
+  // Ordered step shots (owner rule): each cell carries `shots: [{src, caption}]`
+  // — a numbered sequence of UI / DevTools screenshots telling that leg of the
+  // chain. The curl + response ALWAYS also stay as text. Each caption is
+  // re-redacted fail-closed here; every src is a committed JPEG under
+  // /security/scorecard/ (existence is checked by the caller). uiView is simply
+  // "has at least one step shot".
+  const rawShots = Array.isArray(c.shots) ? c.shots : [];
+  out.shots = rawShots
+    .filter((s) => s && s.src)
+    .map((s, i) => {
+      const caption = redactEvidence(String(s.caption == null ? "" : s.caption));
+      assertClean(caption, `${where} shots[${i}].caption`);
+      return { src: String(s.src), caption };
+    });
+  out.uiView = out.shots.length > 0;
   return out;
+}
+
+// Inspection rows (#34–38) prove themselves by code/config, not a request.
+// captureInspection() renders source/config panels for BOTH sides into
+// tmp/scorecard-inspection.json; attach them (fail-closed redacted captions,
+// each image checked on disk) so the page shows the inspection per side.
+function buildInspection(n, inspectStore, where) {
+  const spec = inspectStore && inspectStore[n];
+  if (!spec) return null;
+  const clean = (list) =>
+    (Array.isArray(list) ? list : [])
+      .filter((s) => s && s.src)
+      .map((s, i) => {
+        if (!fs.existsSync(path.join(ROOT, "public", String(s.src).replace(/^\//, ""))))
+          throw new Error(`${where}: inspection screenshot ${s.src} is missing on disk`);
+        const caption = redactEvidence(String(s.caption == null ? "" : s.caption));
+        assertClean(caption, `${where} inspection[${i}].caption`);
+        return { src: String(s.src), caption };
+      });
+  const oss = clean(spec.oss);
+  const rs = clean(spec.rs);
+  return oss.length || rs.length ? { oss, rs } : null;
 }
 
 // Regenerate the "Challenge context" block in scorecard.md from the SAME data
@@ -745,6 +773,7 @@ function main() {
     throw new Error(`Missing ${path.relative(ROOT, CELLS)} — run scripts/parity/capture-scorecard-exploits.mjs first.`);
   }
   const store = JSON.parse(fs.readFileSync(CELLS, "utf8"));
+  const inspectStore = fs.existsSync(INSPECTION) ? JSON.parse(fs.readFileSync(INSPECTION, "utf8")) : null;
 
   const order = [...Array(38)].map((_, i) => i + 1);
   const challenges = order.map((n) => {
@@ -757,10 +786,12 @@ function main() {
       if (!row || !Array.isArray(row.cells) || row.cells.length === 0)
         throw new Error(`Missing captured cells for #${n} — re-run the capture script.`);
       const cells = row.cells.map((c) => cleanCell(c, `#${n} ${c.slot}`));
-      // Every referenced screenshot must exist.
+      // Every referenced step screenshot must exist on disk.
       for (const c of cells) {
-        if (c.shot && !fs.existsSync(path.join(ROOT, "public", c.shot.replace(/^\//, ""))))
-          throw new Error(`#${n}: screenshot ${c.shot} is missing on disk`);
+        for (const s of c.shots) {
+          if (!fs.existsSync(path.join(ROOT, "public", s.src.replace(/^\//, ""))))
+            throw new Error(`#${n} ${c.slot}: step screenshot ${s.src} is missing on disk`);
+        }
       }
       const rsClass = RS_CLASS[n];
       const ossAttack = cells.find((c) => c.slot === "oss-attack");
@@ -804,6 +835,7 @@ function main() {
       test: m.test,
       writeup: m.writeup,
       cells: [],
+      inspection: buildInspection(n, inspectStore, `#${n}`),
       controlSnippet: buildSnippet(n),
       testScripts: buildTestScripts(m, n),
       notPresent: buildNotPresent(n),
@@ -822,6 +854,7 @@ function main() {
     inspection: challenges.filter((c) => c.label === "Inspection").length,
     accessControl: challenges.filter((c) => c.accessControl).length,
     totalCells: exec.reduce((a, c) => a + c.cells.length, 0),
+    totalShots: exec.reduce((a, c) => a + c.cells.reduce((b, x) => b + (x.shots ? x.shots.length : 0), 0), 0),
     siemShown: challenges.filter((c) => c.siem && c.siem.shown).length,
     siemScreenshot: challenges.filter((c) => c.siem && c.siem.shot).length,
     loggingGaps: challenges.filter((c) => c.siem && c.siem.gap).length,
@@ -858,7 +891,7 @@ function main() {
   console.log(
     `✓ wrote ${path.relative(ROOT, OUT)} — ${challenges.length} challenges, ${coverage.executedMatrix} with a cell matrix ` +
       `(${coverage.controlRefused} control-refused, ${coverage.noEquivalentSurface} no-equivalent-surface, ${coverage.featureRemoved} feature-removed), ` +
-      `${coverage.totalCells} cells, no OSS{ in output`,
+      `${coverage.totalCells} cells, ${coverage.totalShots} step shots, no OSS{ in output`,
   );
   console.log(
     `✓ SIEM: ${coverage.siemShown} row(s) show a recorded event, ${coverage.siemScreenshot} with a screenshot; ` +
