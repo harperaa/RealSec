@@ -19,7 +19,7 @@ queries are side-effect-free and cannot write; a denying mutation throws and rol
 (so an in-mutation log would roll back too); and a request to a route that does not exist 404s before any
 security middleware runs.
 
-## Logging gaps (32 rows; 9 judged worth logging)
+## Logging gaps (32 rows; 10 judged worth logging)
 
 | # | Challenge | Why no event is recorded | Recommendation | Worth logging? |
 |---|---|---|---|---|
@@ -36,7 +36,7 @@ security middleware runs.
 | 11 | Client-side price manipulation | The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event. | Low value — these outcomes are indistinguishable from an honest typo or a no-op; logging them would be noise. | No |
 | 12 | Mass assignment (self-grant ADMIN at sign-up) | The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event. | Low value — these outcomes are indistinguishable from an honest typo or a no-op; logging them would be noise. | No |
 | 13 | Middleware auth bypass (CVE-2025-29927) | RealSec has no such route, so the request 404s before any security middleware (e.g. withCsrf) runs — there is nothing to record. | Not worth logging — a 404 for a route that does not exist is ordinary web noise. | No |
-| 14 | Race condition (coupon over-redemption) | The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event. | Low value — these outcomes are indistinguishable from an honest typo or a no-op; logging them would be noise. | No |
+| 14 | Race condition (coupon over-redemption) | RealSec refuses this inside a Convex mutation that throws a ConvexError, which rolls the transaction back; a log written inside that mutation would roll back with it. No event is emitted. | Worth logging — the rate-limit / brute-force trips especially — but it must be emitted after the rollback (a scheduled logger or the HTTP-layer middleware), not inside the mutation. | Yes |
 | 15 | Stored XSS / CSP | The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event. | Low value — these outcomes are indistinguishable from an honest typo or a no-op; logging them would be noise. | No |
 | 16 | Self-XSS (profile bio stored unsanitised) | The control acts in-flow without rejecting a request (an unauthorized redirect target falls back to the default page, or the input is rendered as inert text), so there is no server-side security event. | Low value — nothing is blocked server-side; the attack simply has no effect. | No |
 | 18 | CSRF + self-XSS profile takeover chain | RealSec has no such route, so the request 404s before any security middleware (e.g. withCsrf) runs — there is nothing to record. | Not worth logging — a 404 for a route that does not exist is ordinary web noise. | No |
@@ -58,7 +58,7 @@ security middleware runs.
 
 ## Recommendation summary
 
-The 9 rows marked **Yes** are access-control denials and privileged-function / rate-limit
+The 10 rows marked **Yes** are access-control denials and privileged-function / rate-limit
 trips (IDOR/BOLA/BFLA, forged-token and admin-function probes, the gift-card brute-force throttle). They are
 worth recording for detection, but — because Convex queries cannot write and denying mutations roll back —
 each must be emitted **outside** the denying function: a thin logging wrapper, a scheduled logger, or at the
