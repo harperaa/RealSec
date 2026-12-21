@@ -121,6 +121,7 @@ function adminEmails(adminEmail: string): string[] {
     .filter(Boolean);
 }
 
+// scorecard:start users-isadmin
 /**
  * True when the stored user row is an admin: its email is one of ADMIN_EMAIL's
  * addresses (case-insensitive) and Clerk has not reported that email as
@@ -162,6 +163,7 @@ export async function isCurrentUserAdmin(ctx: QueryCtx): Promise<boolean> {
   const user = await getCurrentUser(ctx);
   return isAdminUser(user, adminEmail);
 }
+// scorecard:end users-isadmin
 
 /**
  * Query to check if the current user is an admin.

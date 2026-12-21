@@ -37,6 +37,9 @@ export function redactEvidence(input) {
     .replace(/https?:\/\/localhost:3210/g, "$REALSEC")
     .replace(/https?:\/\/127\.0\.0\.1:3211/g, "$OOPSSEC")
     .replace(/https?:\/\/127\.0\.0\.1:3210/g, "$REALSEC")
+    // Any other loopback port (a capture run on an alternate port, whose origin
+    // can surface inside recorded data such as a security event's metadata).
+    .replace(/https?:\/\/(?:localhost|127\.0\.0\.1):\d{2,5}/g, "$LOCAL_ORIGIN")
     .replace(/https?:\/\/[a-z0-9-]+\.convex\.cloud/g, "$REALSEC_CONVEX");
 
   // IP addresses (v4, compressed v6, ::1 loopback) and browser user-agents that
