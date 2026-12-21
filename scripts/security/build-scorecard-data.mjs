@@ -21,6 +21,9 @@
  * reads this committed file.
  *
  * Run: node scripts/security/build-scorecard-data.mjs
+ *      node scripts/security/build-scorecard-data.mjs --sync-sources
+ *        (after a subset recapture merged by hand: refresh only the
+ *         source-derived fields and coverage, keep the committed cells)
  */
 
 import fs from "fs";
@@ -111,18 +114,18 @@ const RS_LABEL = {
 const META = {
   1: { category: "Secrets exposure", writeup: WRITEUP("next-public-env-variable-leak"), control: "Only publishable keys are NEXT_PUBLIC_*; payment auth is server-side.", test: "scripts/attacks/01-public-env-variable.test.mjs" },
   2: { category: "Information disclosure", writeup: WRITEUP("information-disclosure-api-error"), control: "Allow-listed export fields and fixed error messages (convex/profile.ts, lib/errorHandler.ts).", test: "scripts/attacks/02-information-disclosure-api-error.test.mjs" },
-  3: { category: "Sensitive data in logs", writeup: WRITEUP("plaintext-password-in-logs"), control: "No app password handling (Clerk); security-log redaction (secure-vibe-runtime).", test: "scripts/attacks/03-plaintext-password-in-logs.test.mjs" },
+  3: { category: "Sensitive data in logs", writeup: WRITEUP("plaintext-password-in-logs"), control: "Admin-only log viewer whose query returns a fixed field allow-list (security.listSecurityEvents); passwords never reach the app (Clerk sign-in), and the security logger sanitises user fields and caps sizes (secure-vibe-runtime).", test: "scripts/attacks/03-plaintext-password-in-logs.test.mjs" },
   4: { category: "Exposed artifact", writeup: WRITEUP("exposed-git-repository"), control: "Nothing under public/ but assets; .git never served (proxy.ts).", test: "scripts/attacks/04-exposed-git-repository.test.mjs" },
   5: { category: "Exposed artifact", writeup: WRITEUP("exposed-mcp-config"), control: "No MCP config with credentials in the repo; /.mcp.json not served.", test: "scripts/attacks/05-exposed-mcp-config.test.mjs" },
   6: { category: "Broken access control", writeup: WRITEUP("idor-order-privacy-breach"), control: "Owner-or-admin check; not-yours = not-found (convex/orders.ts).", test: "scripts/attacks/06-insecure-direct-object-reference.test.mjs" },
-  7: { category: "Open redirect", writeup: WRITEUP("open-redirect-login-bypass"), control: "safeRedirect allows same-origin paths only (app/login/authShared.ts).", test: "scripts/attacks/07-open-redirect.test.mjs" },
+  7: { category: "Open redirect", writeup: WRITEUP("open-redirect-login-bypass"), control: "safeRedirect honours only allowlisted post-login pages (POST_LOGIN_DESTINATIONS, app/login/authShared.ts); same-origin alone is not enough, and Clerk checks the Google OAuth return against its allowed redirect origins.", test: "scripts/attacks/07-open-redirect.test.mjs" },
   8: { category: "Broken access control", writeup: WRITEUP("bola-wishlist-access"), control: "Owner/admin/public check on every read and write (convex/wishlists.ts).", test: "scripts/attacks/08-broken-object-level-authorization.test.mjs" },
   9: { category: "Broken access control", writeup: WRITEUP("live-stream-hijack"), control: "requireAdmin on update/adminGet; key masked (convex/stream.ts).", test: "scripts/attacks/09-broken-function-level-authorization.test.mjs" },
-  10: { category: "Path traversal", writeup: WRITEUP("path-traversal-documents-api"), control: "No filesystem reads; ORD-<digits> allow-list, PDF in memory.", test: "scripts/attacks/10-path-traversal.test.mjs" },
+  10: { category: "Path traversal", writeup: WRITEUP("path-traversal-documents-api"), control: "Files served from memory by id: invoices looked up by an ^ORD-\\d{1,9}$ order id in Convex and rendered as a PDF in memory; no route reads the filesystem (app/api/admin/documents/invoice/route.ts).", test: "scripts/attacks/10-path-traversal.test.mjs" },
   11: { category: "Business logic", writeup: WRITEUP("client-side-price-manipulation"), control: "Total computed server-side; payment authorised inside the order mutation.", test: "scripts/attacks/11-client-side-price-manipulation.test.mjs" },
-  12: { category: "Mass assignment", writeup: WRITEUP("mass-assignment-admin-privilege-escalation"), control: "Only displayName/bio writable; admin from ADMIN_EMAIL + verified email.", test: "scripts/attacks/12-mass-assignment.test.mjs" },
+  12: { category: "Mass assignment", writeup: WRITEUP("mass-assignment-admin-privilege-escalation"), control: "Role is never read from client input: admin is derived server-side from the Clerk-verified email matching ADMIN_EMAIL (convex/users.ts isAdminUser); sign-up is Clerk's, and the only account write (profile.update) accepts just displayName/bio.", test: "scripts/attacks/12-mass-assignment.test.mjs" },
   13: { category: "Vulnerable dependency", writeup: WRITEUP("middleware-authorization-bypass-cve-2025-29927"), control: "Patched Next.js; authz re-checked in Convex and route handlers.", test: "scripts/attacks/13-middleware-authorization-bypass.test.mjs" },
-  14: { category: "Race condition", writeup: WRITEUP("race-condition-coupon-abuse"), control: "Check and increment in one serializable mutation; guesses rate limited.", test: "scripts/attacks/14-race-condition-coupon-abuse.test.mjs" },
+  14: { category: "Race condition", writeup: WRITEUP("race-condition-coupon-abuse"), control: "Coupon validated and consumed (usedCount++) in one serializable Convex mutation, so concurrent redeems can't double-spend a single-use code; per-user coupon attempts rate limited (10 / 10 min).", test: "scripts/attacks/14-race-condition-coupon-abuse.test.mjs" },
   15: { category: "Cross-site scripting", writeup: WRITEUP("stored-xss-product-reviews"), control: "Stored as text, rendered as React text; CSP (proxy.ts).", test: "scripts/attacks/15-cross-site-scripting-xss.test.mjs" },
   16: { category: "Cross-site scripting", writeup: WRITEUP("self-xss-csrf-profile-takeover"), control: "Bio rendered as text, max 500 (app/profile/ProfileClient.tsx).", test: "scripts/attacks/16-self-xss-profile-injection.test.mjs" },
   17: { category: "CSRF", writeup: WRITEUP("csrf-admin-order-update"), control: "Admin-only mutation over a bearer token; withCsrf on every state change.", test: "scripts/attacks/17-cross-site-request-forgery.test.mjs" },
@@ -222,6 +225,13 @@ const SIEM_MECH = {
     recommendation: "Not worth logging — a 404 for a route that does not exist is ordinary web noise.",
     worth: false,
   },
+  routeAllowlist: {
+    reason:
+      "The route handler's id allow-list rejects the value with the same 404 an unknown id gets, before any lookup. The handler records no security event for it.",
+    recommendation:
+      "Low value on its own — a rejected id is indistinguishable from a typo; logging traversal-shaped ids (../) could aid reconnaissance detection but is not done today.",
+    worth: false,
+  },
   featureRemoved: {
     reason: "The vulnerable feature was removed by design, so the route 404s and no code path exists to emit an event.",
     recommendation: "Not applicable — there is no feature to instrument.",
@@ -229,7 +239,7 @@ const SIEM_MECH = {
   },
   clientSide: {
     reason:
-      "The control acts in-flow without rejecting a request (the redirect target is sanitised to same-origin, or the input is rendered as inert text), so there is no server-side security event.",
+      "The control acts in-flow without rejecting a request (an unauthorized redirect target falls back to the default page, or the input is rendered as inert text), so there is no server-side security event.",
     recommendation: "Low value — nothing is blocked server-side; the attack simply has no effect.",
     worth: false,
   },
@@ -244,8 +254,8 @@ const SIEM_MECH = {
 // Mechanism per executed row that records NO event (#17 is the one that does).
 const SIEM_MECH_BY_ROW = {
   1: "inspection", 2: "inputData", 3: "route404", 4: "route404", 5: "route404",
-  6: "queryAuthz", 7: "clientSide", 8: "queryAuthz", 9: "mutationThrow", 10: "route404",
-  11: "inputData", 12: "inputData", 13: "route404", 14: "inputData", 15: "inputData",
+  6: "queryAuthz", 7: "clientSide", 8: "queryAuthz", 9: "mutationThrow", 10: "routeAllowlist",
+  11: "inputData", 12: "inputData", 13: "route404", 14: "mutationThrow", 15: "inputData",
   16: "clientSide", 18: "route404", 19: "inputData", 20: "inputData", 21: "inputData",
   22: "queryAuthz", 23: "queryAuthz", 24: "mutationThrow", 25: "queryAuthz", 26: "mutationThrow",
   27: "featureRemoved", 28: "route404", 29: "inputData", 30: "queryAuthz", 31: "inputData",
@@ -423,9 +433,9 @@ const SNIPPET = {
   9: { file: "convex/stream.ts", slug: "stream-update" },
   10: { file: "app/api/admin/documents/invoice/route.ts", slug: "documents-invoice" },
   11: { file: "convex/orders.ts", slug: "orders-create" },
-  12: { file: "convex/profile.ts", slug: "profile-update" },
+  12: { file: "convex/users.ts", slug: "users-isadmin" },
   13: { file: "proxy.ts", slug: "proxy-auth" },
-  14: { file: "convex/orders.ts", slug: "orders-coupon" },
+  14: { file: "convex/orders.ts", slug: "orders-coupon-consume" },
   15: { file: "convex/reviews.ts", slug: "reviews-create" },
   16: { file: "app/profile/ProfileClient.tsx", slug: "profile-bio-render" },
   17: { file: "packages/secure-vibe-runtime/src/csrf.ts", slug: "csrf-validate" },
@@ -514,8 +524,8 @@ const NOT_PRESENT = {
   },
   10: {
     oopssec: "OopsSec's /api/files?file= read arbitrary files off disk, so ?file=../../flag.txt returned server files (path traversal).",
-    realsec: "RealSec has no filesystem-reading route. The only document endpoint, /api/admin/documents/invoice, renders an invoice PDF in memory from Convex, keyed by an order id validated against ^ORD-\\d+$ and gated to the admin (convex/users.checkIsAdmin).",
-    check: "Verified against the running app: GET /api/files?file=..%2Fflag.txt → 404 (route absent). Probing the nearest document surface — /api/admin/documents/invoice?order=..%2F..%2Fetc%2Fpasswd → 404 (the order-id allow-list rejects it) and ?order=ORD-001 unauthenticated → 401 — it reads no file either way.",
+    realsec: "RealSec has no filesystem-reading route, but it does provide the document feature: the admin document repository (/admin/documents) is a fixed virtual tree, and its only document endpoint, /api/admin/documents/invoice, renders an invoice PDF in memory from Convex (orders.invoiceData), keyed by an order id validated against ^ORD-\\d{1,9}$ and gated to the admin (convex/users.checkIsAdmin).",
+    check: "Verified against the running app: GET /api/files?file=..%2Fflag.txt → 404 (route absent). On the real document API, signed in as the admin: ?order=ORD-071 → 200 application/pdf (the positive control), while ?order=..%2F..%2F..%2F..%2Fetc%2Fpasswd and ?order=ORD-071%2F..%2F..%2F.env → 404 File not found (the order-id allow-list rejects them before any lookup); unauthenticated ?order=ORD-001 → 401. No file is read either way.",
   },
   27: {
     oopssec: "OopsSec issued a reusable 'support access' login token that could be set/fixed and replayed to hijack another user's session (session fixation).",
@@ -843,6 +853,36 @@ function main() {
     };
   });
 
+  writeOutputs(challenges);
+}
+
+// --sync-sources: refresh only the fields derived from committed source (context,
+// control text, control snippet, test-script blocks and their line ranges,
+// not-present text, SIEM gap text) plus the coverage counts, keeping every
+// captured cell and recorded SIEM event exactly as committed. Used after a
+// subset recapture (RS_ONLY=1 ROWS=…) whose cells were merged into the data by
+// hand, since tmp/scorecard-cells.json then holds only those rows.
+function syncSources() {
+  const committed = JSON.parse(fs.readFileSync(OUT, "utf8"));
+  const challenges = committed.challenges.map((c) => {
+    const m = META[c.n];
+    const rsAttack = (c.cells || []).find((x) => x.slot === "rs-attack");
+    return {
+      ...c,
+      ...contextFor(c.n),
+      ...(rsAttack ? { rsSummary: rsAttack.verdict } : {}),
+      control: m.control,
+      cells: (c.cells || []).map((x) => cleanCell(x, `#${c.n} ${x.slot}`)),
+      controlSnippet: buildSnippet(c.n),
+      testScripts: buildTestScripts(m, c.n),
+      notPresent: buildNotPresent(c.n),
+      siem: c.siem && c.siem.shown ? c.siem : buildSiem(c.n, null),
+    };
+  });
+  writeOutputs(challenges);
+}
+
+function writeOutputs(challenges) {
   const exec = challenges.filter((c) => c.cells.length > 0);
   const coverage = {
     total: challenges.length,
@@ -913,4 +953,5 @@ function main() {
   );
 }
 
-main();
+if (process.argv.includes("--sync-sources")) syncSources();
+else main();

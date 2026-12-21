@@ -11,7 +11,7 @@
     "cwe": "CWE-209"
   },
   "3": {
-    "summary": "OopsSec writes each login's plaintext password into app.log, which its unauthenticated monitoring endpoint streams back to anyone. An attacker who reads the logs harvests real credentials. RealSec never handles raw passwords (Clerk does sign-in) and its security log redacts sensitive fields before anything is written.",
+    "summary": "OopsSec writes each login's plaintext password into app.log, which its unauthenticated monitoring endpoint streams back to anyone. An attacker who reads the logs harvests real credentials. RealSec does provide the log viewer, at the same /monitoring/siem path, but it is admin-only and its query returns a fixed allow-list of event fields with no credential field. Passwords never reach the app (Clerk does sign-in), so no log line can hold one; a search of the log for 'password' finds nothing.",
     "owasp": "A09:2021 Security Logging and Monitoring Failures",
     "cwe": "CWE-532"
   },
@@ -31,7 +31,7 @@
     "cwe": "CWE-639"
   },
   "7": {
-    "summary": "OopsSec's login accepts a redirect parameter and sends you anywhere after sign-in, including to a privileged internal page that then trusts the gate cookie. An attacker uses it to reach internal pages or to send victims to a look-alike site. RealSec's safeRedirect allows only same-origin relative paths.",
+    "summary": "OopsSec's login takes a redirect parameter and goes wherever it points after sign-in. That can send a victim to a look-alike site, and the writeup's own exploit uses a same-origin path: /internal/oauth/callback, a contrived 'OAuth callback' debug page with no real token exchange, which opens because login mints a cookie whenever a redirect is present. RealSec's safeRedirect honours only an allowlist of authorized post-login pages. Same-origin is required but not enough, so off-site, protocol-relative, backslash and unlisted internal paths all fall back to the default. RealSec needs no callback page of its own: Clerk runs the Google OAuth round-trip and its callback, and checks the return URL against its allowed redirect origins.",
     "owasp": "A01:2021 Broken Access Control",
     "cwe": "CWE-601"
   },
@@ -46,7 +46,7 @@
     "cwe": "CWE-285"
   },
   "10": {
-    "summary": "OopsSec's files API takes a filename and reads it off disk, so '../flag.txt' walks out of the intended folder and returns arbitrary files. An attacker reads server files outside the document area. RealSec never reads files by user-supplied path: invoices are looked up by a strict ORD-<digits> id and rendered from data in memory.",
+    "summary": "OopsSec's files API takes a filename and reads it off disk, so '../flag.txt' walks out of the intended folder and returns arbitrary files. An attacker reads server files outside the document area. RealSec provides the same document feature but serves files from memory by id: the admin document repository is a fixed virtual tree, and an invoice is looked up by a strict ORD-<digits> order id in Convex and rendered as a PDF in memory. No request value is ever joined onto a filesystem path, so ../ payloads just get 404 File not found.",
     "owasp": "A01:2021 Broken Access Control",
     "cwe": "CWE-22"
   },
@@ -56,7 +56,7 @@
     "cwe": "CWE-602"
   },
   "12": {
-    "summary": "OopsSec's sign-up copies whatever JSON fields you send onto the new account, so adding role: \"ADMIN\" makes you an admin. An attacker self-grants full privileges at registration. RealSec lets a user write only their display name and bio; admin is granted solely from a server-side verified ADMIN_EMAIL, never from request input.",
+    "summary": "OopsSec's sign-up copies whatever JSON fields you send onto the new account, so adding role: \"ADMIN\" makes you an admin. An attacker self-grants full privileges at registration. RealSec has no sign-up endpoint of its own (Clerk runs sign-up), and its only account write accepts just display name and bio, so role: \"ADMIN\" is rejected. Admin is never read from request input: the server derives it by matching the Clerk-verified email against ADMIN_EMAIL.",
     "owasp": "A01:2021 Broken Access Control",
     "cwe": "CWE-915"
   },

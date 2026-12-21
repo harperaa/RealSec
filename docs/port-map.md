@@ -79,7 +79,7 @@ the news feed. The footer's CTF links are kept for visual parity and return
 | 19 | Malicious MCP server (AI assistant) | `app/api/ai-assistant/route.ts` | No user-supplied MCP URL, no tools |
 | 20 | Next.js middleware bypass (CVE-2025-29927) | `package.json` (Next 16), Convex authz | Patched Next.js; authorization enforced in Convex, not only in `proxy.ts` |
 | 21 | npm typosquat | `package.json`, `.npmrc` | Only reviewed dependencies; `min-release-age`; `npm audit` in CI |
-| 22 | Open redirect (login `redirect`) | `app/login/` | Only same-origin relative paths are followed |
+| 22 | Open redirect (login `redirect`) | `app/login/` | Only allowlisted post-login pages are followed (same-origin alone is not enough) |
 | 23 | Path traversal (document API) | `app/admin/documents/`, `app/api/admin/documents/invoice/route.ts` | No filesystem reads at all: fixed virtual tree, `ORD-<digits>` allow-list, admin-only, PDFs rendered in memory |
 | 24 | Plaintext passwords in logs | `app/login/` | Passwords go straight to Clerk; the app never receives or logs them; security logger redacts |
 | 25 | Product search SQL injection | `convex/products.ts` `search` | No SQL; typed Convex query |

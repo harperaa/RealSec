@@ -48,7 +48,6 @@ async function usableCoupon(ctx: QueryCtx, rawCode: string) {
   return coupon;
 }
 
-// scorecard:start orders-coupon
 /**
  * Coupon preview for checkout. The discount is applied to the SERVER cart
  * total; the client never supplies a total. Does not consume the coupon.
@@ -65,7 +64,6 @@ export const previewCoupon = mutation({
     const coupon = await usableCoupon(ctx, code);
     // One uniform error for unknown / expired / used-up codes: no validity oracle.
     if (!coupon) return { ok: false as const, error: COUPON_ERROR };
-    // scorecard:end orders-coupon
     const { total } = await loadCart(ctx, user._id);
     return {
       ok: true as const,
@@ -111,6 +109,11 @@ export const create = mutation({
     // scorecard:end orders-create
     let discount = 0;
     let appliedCode: string | undefined;
+    // scorecard:start orders-coupon-consume
+    // Validate AND consume the single-use coupon in this one serializable
+    // mutation: the uses-left check and the usedCount increment cannot be split,
+    // so racing checkouts can never redeem a one-time code twice. Per-user coupon
+    // attempts are rate limited (shared with preview) so the code cannot be flooded.
     if (couponCode && couponCode.trim()) {
       await enforceRateLimit(ctx, `coupon:${user._id}`, COUPON_ATTEMPTS, COUPON_WINDOW_MS);
       const coupon = await usableCoupon(ctx, couponCode);
@@ -120,6 +123,7 @@ export const create = mutation({
       discount = roundMoney(subtotal * coupon.discount);
       appliedCode = coupon.code;
     }
+    // scorecard:end orders-coupon-consume
     const total = roundMoney(subtotal - discount);
 
     // Stock is checked and decremented in this transaction, so concurrent

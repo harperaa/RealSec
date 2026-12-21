@@ -34,10 +34,33 @@ export const DEMO_CREDENTIALS = {
 
 // scorecard:start safe-redirect
 /**
- * Open-redirect guard for `?redirect=`. Only same-origin relative paths are
- * allowed: must start with a single "/", must not start with "//" or "/\"
- * (protocol-relative / backslash tricks), and must not contain control
- * characters. Anything else is ignored.
+ * The authorized post-login destinations: the in-app pages that send a
+ * signed-out user to `/login?redirect=…`. Same-origin is necessary but not
+ * sufficient: an unlisted same-origin path (an internal or callback page) is
+ * just as unauthorized as an off-site URL. No external destination is
+ * authorized; the only off-site hop is Google OAuth, which Clerk runs and
+ * checks against its own allowed redirect origins.
+ */
+export const POST_LOGIN_DESTINATIONS: ReadonlySet<string> = new Set([
+  "/profile",
+  "/profile/gift-cards",
+  "/gift-cards",
+  "/checkout/redeem",
+  "/admin",
+  "/admin/analytics",
+  "/admin/documents",
+  "/admin/live",
+  "/admin/products",
+  "/admin/reviews",
+  "/admin/suppliers",
+]);
+
+/**
+ * Open-redirect guard for `?redirect=`. The target must be a same-origin
+ * relative path (a single leading "/", no "//" or "/\" protocol-relative /
+ * backslash tricks, no control characters) AND its path must be one of the
+ * authorized POST_LOGIN_DESTINATIONS. Only that path is returned (attacker
+ * query/fragment is dropped); anything else is ignored.
  */
 export function safeRedirect(value: string | null | undefined): string | null {
   if (!value || typeof value !== "string") return null;
@@ -48,7 +71,8 @@ export function safeRedirect(value: string | null | undefined): string | null {
   try {
     const url = new URL(value, "https://realsec.invalid");
     if (url.origin !== "https://realsec.invalid") return null;
-    return url.pathname + url.search + url.hash;
+    if (!POST_LOGIN_DESTINATIONS.has(url.pathname)) return null;
+    return url.pathname;
   } catch {
     return null;
   }
