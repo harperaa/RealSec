@@ -100,7 +100,9 @@ export const MASK_RULES = [
   ["\\blive_[A-Za-z0-9][A-Za-z0-9_-]{5,}", "g", "[key redacted]"],
   ["\\b(?:sk|pk|rk|api)_[A-Za-z0-9][A-Za-z0-9_-]{8,}", "g", "[key redacted]"],
   // Session-cookie values that can surface in a rendered devtools/cookie view.
-  ["(authToken|__session|__client_uat|siem_session|_vercel_jwt)=(?!\\[)[^;\"'\\s<]+", "g", "$1=[cookie redacted]"],
+  // (a `$UPPER_SNAKE` shell-variable placeholder such as authToken=$FORGED_JWT
+  // in a rendered curl is not a value and stays readable)
+  ["(authToken|__session|__client_uat|siem_session|_vercel_jwt)=(?!\\[|\\$[A-Z][A-Z0-9_]*(?![A-Za-z0-9_]))[^;\"'\\s<]+", "g", "$1=[cookie redacted]"],
 ];
 
 /** Apply the mask rules to a string (Node side; mirrors the in-page scrub). */

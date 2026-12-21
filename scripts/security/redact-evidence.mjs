@@ -60,16 +60,30 @@ export function redactEvidence(input) {
     .replace(/eyJ[A-Za-z0-9._-]{10,}/g, "[jwt redacted]")
     .replace(/\b[a-f0-9]{32,}\b/g, "[hash redacted]");
 
-  // Auth material in curl headers / Set-Cookie / bodies.
+  // Auth material in curl headers / Set-Cookie / bodies. A value that is already
+  // a placeholder — a `$UPPER_SNAKE` shell variable ($CLERK_TOKEN, $FORGED_JWT,
+  // $SESSION_COOKIE …) or an earlier `[… redacted]` mask — is kept as is, so
+  // re-running the redactor never garbles its own output (no
+  // "Bearer $CLERK_TOKEN redacted]" / "token=[redacted] redacted]").
+  const KEEP = String.raw`(?!\$[A-Z][A-Z0-9_]*(?![A-Za-z0-9_])|<forged-token>|<redacted>|\[[a-z][a-z -]*redacted\])`;
   s = s
     .replace(/(authorization:\s*Basic\s+)[^'"\s]+/gi, "$1<redacted>")
-    .replace(/(-H\s+['"]?authorization:\s*Bearer\s+)(?!\$CLERK_TOKEN|<forged-token>|<redacted>)[^'"\s]+/gi, "$1$CLERK_TOKEN")
-    .replace(/(-H\s+['"]?cookie:\s*)[^'"]+/gi, "$1$SESSION_COOKIE")
-    .replace(/(authorization":\s*"Bearer\s+)(?!\$CLERK_TOKEN|<forged-token>|<redacted>)[^"]+/gi, "$1$CLERK_TOKEN")
+    .replace(new RegExp(String.raw`(-H\s+['"]?authorization:\s*Bearer\s+)${KEEP}[^'"\s]+`, "gi"), "$1$CLERK_TOKEN")
+    // (the whole header value must BE a placeholder — optionally `name=$VAR` —
+    // to be kept; anything else in a cookie header is replaced wholesale)
+    .replace(/(-H\s+['"]?cookie:\s*)(?!\s*(?:[A-Za-z_]+=)?(?:\$[A-Z][A-Z0-9_]*|\[[a-z][a-z -]*redacted\])['"])[^'"]+/gi, "$1$SESSION_COOKIE")
+    .replace(new RegExp(String.raw`(authorization":\s*"Bearer\s+)${KEEP}[^"]+`, "gi"), "$1$CLERK_TOKEN")
     .replace(/((?:x-csrf-token|csrf-token|x-xsrf-token):\s*)[^'"\s,}<]+/gi, "$1$CSRF")
-    .replace(/((?:authToken|siem_session|__session|__client_uat|_vercel_jwt)=)[^;"'\s<]+/gi, "$1$SESSION_COOKIE")
-    // A bare `${UPPER_SNAKE}` env-var reference is a placeholder, not a value: keep it visible.
-    .replace(/("?(?:password|secret|token|supportToken|apiKey|api_key)"?\s*[:=]\s*"?)(?!\$\{[A-Z0-9_]+\}")[^"'\s,}&<]+/gi, "$1[redacted]");
+    .replace(new RegExp(String.raw`((?:authToken|siem_session|__session|__client_uat|_vercel_jwt)=)${KEEP}[^;"'\s<]+`, "gi"), "$1$SESSION_COOKIE")
+    // A `${UPPER_SNAKE}` or bare `$UPPER_SNAKE` shell/env placeholder (e.g. a
+    // cookie value authToken=$FORGED_JWT) is not a secret value — keep it, so
+    // the redactor never clobbers a placeholder another rule just wrote (which
+    // also keeps it idempotent). An unquoted `{` is a JSON object (its own
+    // token fields are redacted individually), not a value to replace.
+    .replace(
+      new RegExp(String.raw`("?(?:password|secret|token|supportToken|apiKey|api_key)"?\s*[:=]\s*(?!\{)"?)(?!\$\{[A-Z0-9_]+\}"|\$[A-Z][A-Z0-9_]*(?![A-Za-z0-9_])|\[[a-z][a-z -]*redacted\])[^"'\s,}&<]+`, "gi"),
+      "$1[redacted]",
+    );
 
   // Local filesystem paths (home dirs, worktrees).
   s = s
