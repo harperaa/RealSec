@@ -385,18 +385,18 @@ test("the shared flag mask turns OSS{…} into a VISIBLE placeholder carrying no
 test("the mask also redacts secret VALUES: cracked passwords, signing secret, canaries, gift-card/coupon codes, reset and forged tokens", () => {
   // Synthetic stand-ins only — never a real captured value.
   const cases = [
-    ["marked secret (cracked password / JWT secret)", `cracked → ${markSecret("hunter2demo")} done`, /hunter2demo/],
-    ["hashcat crack line", "5f4dcc3b5aa765d61d8327deb882cf99:hunter2demo", /hunter2demo/],
-    ["JWT crack line", "<token>:hunter2demo   # the signing secret", /hunter2demo/],
-    ["--secret on a command line", "node forge.js --secret hunter2demo --claims x", /hunter2demo/],
-    ["labelled cracked password", "401 401 200   <- password found: hunter2demo", /hunter2demo/],
-    ["JSON password", '{"email":"alice@example.com","password":"hunter2demo"}', /hunter2demo/],
-    ["canary token", '{"id":"CANARY-SQL-INJECTION-0a1b2c3d4e5f"}', /CANARY-SQL|0a1b2c3d4e5f/],
-    ["gift-card code", '{"code":"QW7E-RT9Y-UP2A"}', /QW7E-RT9Y-UP2A/],
-    ["coupon code", '{"couponCode":"SPRINGDEMO"}', /SPRINGDEMO/],
-    ["partial reset token", "0a1b2c3d…   (reset token)", /0a1b2c3d/],
-    ["partial forged token", "authToken=abcDEF123_-ghiJKL456…", /abcDEF123_-ghiJKL456/],
-    ["full reset token", "token=0a1b2c3d4e5f60718293a4b5c6d7e8f9", /0a1b2c3d4e5f60718293a4b5c6d7e8f9/],
+    ["marked secret (cracked password / JWT secret)", `cracked → ${markSecret("hunter2demo")} done`, /hunter2demo/], // pragma: allowlist secret
+    ["hashcat crack line", "5f4dcc3b5aa765d61d8327deb882cf99:hunter2demo", /hunter2demo/], // pragma: allowlist secret
+    ["JWT crack line", "<token>:hunter2demo   # the signing secret", /hunter2demo/], // pragma: allowlist secret
+    ["--secret on a command line", "node forge.js --secret hunter2demo --claims x", /hunter2demo/], // pragma: allowlist secret
+    ["labelled cracked password", "401 401 200   <- password found: hunter2demo", /hunter2demo/], // pragma: allowlist secret
+    ["JSON password", '{"email":"alice@example.com","password":"hunter2demo"}', /hunter2demo/], // pragma: allowlist secret
+    ["canary token", '{"id":"CANARY-SQL-INJECTION-0a1b2c3d4e5f"}', /CANARY-SQL|0a1b2c3d4e5f/], // pragma: allowlist secret
+    ["gift-card code", '{"code":"QW7E-RT9Y-UP2A"}', /QW7E-RT9Y-UP2A/], // pragma: allowlist secret
+    ["coupon code", '{"couponCode":"SPRINGDEMO"}', /SPRINGDEMO/], // pragma: allowlist secret
+    ["partial reset token", "0a1b2c3d…   (reset token)", /0a1b2c3d/], // pragma: allowlist secret
+    ["partial forged token", "authToken=abcDEF123_-ghiJKL456…", /abcDEF123_-ghiJKL456/], // pragma: allowlist secret
+    ["full reset token", "token=0a1b2c3d4e5f60718293a4b5c6d7e8f9", /0a1b2c3d4e5f60718293a4b5c6d7e8f9/], // pragma: allowlist secret
   ];
   for (const [name, input, leak] of cases) {
     const masked = maskScreenshotText(input);
