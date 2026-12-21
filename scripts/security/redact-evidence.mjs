@@ -66,7 +66,8 @@ export function redactEvidence(input) {
     .replace(/(authorization":\s*"Bearer\s+)[^"]+/gi, "$1$CLERK_TOKEN")
     .replace(/((?:x-csrf-token|csrf-token|x-xsrf-token):\s*)[^'"\s,}<]+/gi, "$1$CSRF")
     .replace(/((?:authToken|siem_session|__session|__client_uat|_vercel_jwt)=)[^;"'\s<]+/gi, "$1$SESSION_COOKIE")
-    .replace(/("?(?:password|secret|token|supportToken|apiKey|api_key)"?\s*[:=]\s*"?)[^"'\s,}&<]+/gi, "$1[redacted]");
+    // A bare `${UPPER_SNAKE}` env-var reference is a placeholder, not a value: keep it visible.
+    .replace(/("?(?:password|secret|token|supportToken|apiKey|api_key)"?\s*[:=]\s*"?)(?!\$\{[A-Z0-9_]+\}")[^"'\s,}&<]+/gi, "$1[redacted]");
 
   // Local filesystem paths (home dirs, worktrees).
   s = s

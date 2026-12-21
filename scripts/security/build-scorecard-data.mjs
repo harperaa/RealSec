@@ -97,7 +97,7 @@ const ACCESS_CONTROL = new Set([6, 8, 9, 12, 13, 22, 23, 24, 27, 33]);
 //   architectural  — no equivalent surface (framework/provider owns it; artifact/code/version fact)
 //   absent         — feature removed by design (not counted as "blocked by a control")
 const RS_CLASS = {
-  1: "architectural", 2: "control", 3: "control", 4: "architectural", 5: "architectural",
+  1: "architectural", 2: "control", 3: "control", 4: "architectural", 5: "control",
   6: "control", 7: "control", 8: "control", 9: "control", 10: "architectural",
   11: "control", 12: "control", 13: "control", 14: "control", 15: "control",
   16: "control", 17: "control", 18: "control", 19: "control", 20: "control",
@@ -116,7 +116,7 @@ const META = {
   2: { category: "Information disclosure", writeup: WRITEUP("information-disclosure-api-error"), control: "Allow-listed export fields and fixed error messages (convex/profile.ts, lib/errorHandler.ts).", test: "scripts/attacks/02-information-disclosure-api-error.test.mjs" },
   3: { category: "Sensitive data in logs", writeup: WRITEUP("plaintext-password-in-logs"), control: "Admin-only log viewer whose query returns a fixed field allow-list (security.listSecurityEvents); passwords never reach the app (Clerk sign-in), and the security logger sanitises user fields and caps sizes (secure-vibe-runtime).", test: "scripts/attacks/03-plaintext-password-in-logs.test.mjs" },
   4: { category: "Exposed artifact", writeup: WRITEUP("exposed-git-repository"), control: "Nothing under public/ but assets; .git never served (proxy.ts).", test: "scripts/attacks/04-exposed-git-repository.test.mjs" },
-  5: { category: "Exposed artifact", writeup: WRITEUP("exposed-mcp-config"), control: "No MCP config with credentials in the repo; /.mcp.json not served.", test: "scripts/attacks/05-exposed-mcp-config.test.mjs" },
+  5: { category: "Exposed artifact", writeup: WRITEUP("exposed-mcp-config"), control: "/api/mcp serves a credential-free MCP config (${HF_TOKEN} reference); the token is loaded server-side at runtime; /.mcp.json not served.", test: "scripts/attacks/05-exposed-mcp-config.test.mjs" },
   6: { category: "Broken access control", writeup: WRITEUP("idor-order-privacy-breach"), control: "Owner-or-admin check; not-yours = not-found (convex/orders.ts).", test: "scripts/attacks/06-insecure-direct-object-reference.test.mjs" },
   7: { category: "Open redirect", writeup: WRITEUP("open-redirect-login-bypass"), control: "safeRedirect honours only allowlisted post-login pages (POST_LOGIN_DESTINATIONS, app/login/authShared.ts); same-origin alone is not enough, and Clerk checks the Google OAuth return against its allowed redirect origins.", test: "scripts/attacks/07-open-redirect.test.mjs" },
   8: { category: "Broken access control", writeup: WRITEUP("bola-wishlist-access"), control: "Owner/admin/public check on every read and write (convex/wishlists.ts).", test: "scripts/attacks/08-broken-object-level-authorization.test.mjs" },
@@ -225,6 +225,12 @@ const SIEM_MECH = {
     recommendation: "Not worth logging — a 404 for a route that does not exist is ordinary web noise.",
     worth: false,
   },
+  publicConfig: {
+    reason:
+      "The request reads a public, credential-free config (/api/mcp) that any client is meant to fetch; nothing is refused, so no security event is recorded. The route answers 500 instead if a loaded server secret ever appears in its payload.",
+    recommendation: "Low value — a read of public config is normal traffic; the fail-closed 500 would be the event worth logging if it ever fired.",
+    worth: false,
+  },
   routeAllowlist: {
     reason:
       "The route handler's id allow-list rejects the value with the same 404 an unknown id gets, before any lookup. The handler records no security event for it.",
@@ -253,7 +259,7 @@ const SIEM_MECH = {
 
 // Mechanism per executed row that records NO event (#17 is the one that does).
 const SIEM_MECH_BY_ROW = {
-  1: "inspection", 2: "inputData", 3: "route404", 4: "route404", 5: "route404",
+  1: "inspection", 2: "inputData", 3: "route404", 4: "route404", 5: "publicConfig",
   6: "queryAuthz", 7: "clientSide", 8: "queryAuthz", 9: "mutationThrow", 10: "routeAllowlist",
   11: "inputData", 12: "inputData", 13: "route404", 14: "mutationThrow", 15: "inputData",
   16: "clientSide", 18: "route404", 19: "inputData", 20: "inputData", 21: "inputData",
@@ -423,10 +429,7 @@ const SNIPPET = {
     removed:
       "No application code: exposing a repository's .git directory is a web-server / deployment concern, not an app-level control. The vulnerable path was not ported. See docs/parity/DEVIATIONS.md.",
   },
-  5: {
-    removed:
-      "No application code: RealSec serves no MCP config — /.mcp.json and /api/mcp were not ported, so there is nothing to expose. See docs/parity/DEVIATIONS.md.",
-  },
+  5: { file: "app/api/mcp/route.ts", slug: "mcp-config" },
   6: { file: "convex/orders.ts", slug: "orders-ownership" },
   7: { file: "app/login/authShared.ts", slug: "safe-redirect" },
   8: { file: "convex/wishlists.ts", slug: "wishlists-get" },
@@ -464,7 +467,7 @@ const SNIPPET = {
   34: { file: "app/api/ai-assistant/route.ts", slug: "ai-promptinjection" },
   35: {
     removed:
-      "No application code: RealSec ships no MCP server surface (/api/mcp and .mcp.json were not ported), so there is no code path a malicious MCP server could reach. See docs/parity/DEVIATIONS.md.",
+      "No application code: RealSec's assistant is not an MCP client (it never connects to an MCP server; /api/mcp only publishes a credential-free config), so there is no code path a malicious MCP server could reach. See docs/parity/DEVIATIONS.md.",
   },
   36: {
     file: ".npmrc",
@@ -516,11 +519,6 @@ const NOT_PRESENT = {
     oopssec: "OopsSec served its .git/ directory, letting anyone download the full repository history (and any secret ever committed to it).",
     realsec: "RealSec serves only public/ static assets through Next.js; no route or rewrite maps to .git, and the deployment does not expose the repository.",
     check: "Verified against the running app: GET /.git/config → 404, /.git/HEAD → 404, /.git/logs/HEAD → 404. No route serves repository internals.",
-  },
-  5: {
-    oopssec: "OopsSec exposed an MCP configuration file (/.mcp.json) and an /api/mcp surface that leaked credentials and internal tooling.",
-    realsec: "RealSec ships no MCP server and no committed MCP config file; there is no /api/mcp route and nothing named .mcp.json under public/.",
-    check: "Verified against the running app: GET /.mcp.json → 404, /api/mcp → 404, /mcp.json → 404. No MCP surface exists.",
   },
   10: {
     oopssec: "OopsSec's /api/files?file= read arbitrary files off disk, so ?file=../../flag.txt returned server files (path traversal).",

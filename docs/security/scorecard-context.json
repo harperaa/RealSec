@@ -21,7 +21,7 @@
     "cwe": "CWE-527"
   },
   "5": {
-    "summary": "OopsSec serves a .mcp.json file that contains a live API credential, so anyone who fetches it gets a working token. That token can be replayed against the third-party service it belongs to. RealSec commits no credential-bearing MCP config and the path is not served.",
+    "summary": "OopsSec serves a .mcp.json file that contains a live API credential, so anyone who fetches it gets a working token. That token can be replayed against the third-party service it belongs to. RealSec does provide an MCP config, at /api/mcp, but it carries no credential: the token is a ${HF_TOKEN} reference each client fills from its own environment, the real value is loaded server-side at runtime and never served or committed, and the route refuses to answer if a loaded secret ever appears in its payload. No .mcp.json is served.",
     "owasp": "A05:2021 Security Misconfiguration",
     "cwe": "CWE-538"
   },
