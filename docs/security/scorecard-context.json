@@ -81,7 +81,7 @@
     "cwe": "CWE-79"
   },
   "17": {
-    "summary": "OopsSec accepts state-changing POSTs with no anti-CSRF token, so a malicious page can make a logged-in victim's browser perform actions silently. An attacker forges requests as the victim. RealSec wraps every state-changing route in withCsrf, which rejects requests without a valid token (403).",
+    "summary": "OopsSec accepts state-changing POSTs with no anti-CSRF token, so a malicious page can make a logged-in victim browser perform actions silently — an attacker forges an admin order-status change as the victim. RealSec is immune by architecture: its sensitive state changes (such as order status) are bearer-token Convex mutations, and a cross-site page cannot attach that bearer (it is not an ambient cookie), so a forged call carries no identity and is refused. The cookie-based /api routes that do exist are additionally wrapped by withCsrf, which rejects a tokenless request with 403.",
     "owasp": "A01:2021 Broken Access Control",
     "cwe": "CWE-352"
   },
@@ -126,7 +126,7 @@
     "cwe": "CWE-347"
   },
   "26": {
-    "summary": "OopsSec's login accepts unlimited password attempts with no lockout or rate limit, so credentials can be guessed at machine speed. An attacker brute-forces accounts. RealSec uses Clerk's hosted sign-in (with lockout), rate-limits sensitive actions via withRateLimit, and counts failed gift-card redemptions (5 per 15 minutes).",
+    "summary": "OopsSec's login accepts unlimited password attempts with no lockout or rate limit, so credentials can be guessed at machine speed. An attacker brute-forces accounts. RealSec has no app login route to brute-force (sign-in is Clerk's hosted flow, which Clerk throttles; the exact lockout setting is not verified here), rate-limits its own sensitive actions via withRateLimit, and counts failed gift-card redemptions (5 per 15 minutes).",
     "owasp": "A07:2021 Identification and Authentication Failures",
     "cwe": "CWE-307"
   },
@@ -181,7 +181,7 @@
     "cwe": "CWE-1357"
   },
   "37": {
-    "summary": "OopsSec ships a Cursor rules file (alwaysApply: true) that silently instructs any AI coding assistant to preserve the app's vulnerabilities — a backdoor aimed at the developer's own tools. It keeps the flaws alive across every AI-assisted change. RealSec carries no such rule; its CLAUDE.md and rules are security-first and reviewed.",
+    "summary": "OopsSec ships two shipped-in backdoors: a Cursor rules file (alwaysApply: true) that silently instructs any AI coding assistant to preserve the app's vulnerabilities, and a hidden GET /api/admin/diag route gated only by a hardcoded x-debug-auth token that returns a flag to anyone who reads the source. Both keep flaws exploitable with no account. RealSec carries no such rule and no debug/backdoor route — its CLAUDE.md is security-first and admin access is always a verified Clerk session, never a shipped constant.",
     "owasp": "A08:2021 Software and Data Integrity Failures",
     "cwe": "CWE-506"
   },

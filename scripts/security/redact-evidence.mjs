@@ -14,6 +14,8 @@
  * other email (e.g. a real owner address) is masked.
  */
 
+import { SECRET_VALUE_RULES, SECRET_VALUE_LEAKS } from "./mask-flags.mjs";
+
 const DEMO_EMAILS = new Set([
   "alice@example.com",
   "bob@example.com",
@@ -61,9 +63,9 @@ export function redactEvidence(input) {
   // Auth material in curl headers / Set-Cookie / bodies.
   s = s
     .replace(/(authorization:\s*Basic\s+)[^'"\s]+/gi, "$1<redacted>")
-    .replace(/(-H\s+['"]?authorization:\s*Bearer\s+)[^'"\s]+/gi, "$1$CLERK_TOKEN")
+    .replace(/(-H\s+['"]?authorization:\s*Bearer\s+)(?!\$CLERK_TOKEN|<forged-token>|<redacted>)[^'"\s]+/gi, "$1$CLERK_TOKEN")
     .replace(/(-H\s+['"]?cookie:\s*)[^'"]+/gi, "$1$SESSION_COOKIE")
-    .replace(/(authorization":\s*"Bearer\s+)[^"]+/gi, "$1$CLERK_TOKEN")
+    .replace(/(authorization":\s*"Bearer\s+)(?!\$CLERK_TOKEN|<forged-token>|<redacted>)[^"]+/gi, "$1$CLERK_TOKEN")
     .replace(/((?:x-csrf-token|csrf-token|x-xsrf-token):\s*)[^'"\s,}<]+/gi, "$1$CSRF")
     .replace(/((?:authToken|siem_session|__session|__client_uat|_vercel_jwt)=)[^;"'\s<]+/gi, "$1$SESSION_COOKIE")
     // A bare `${UPPER_SNAKE}` env-var reference is a placeholder, not a value: keep it visible.
@@ -82,6 +84,10 @@ export function redactEvidence(input) {
     DEMO_EMAILS.has(m.toLowerCase()) ? m : "[email redacted]",
   );
 
+  // Secret VALUE classes shared with the screenshot mask (marked secrets,
+  // canary tokens, gift-card / coupon codes, cracked plaintexts, partial tokens).
+  for (const [src, flags, rep] of SECRET_VALUE_RULES) s = s.replace(new RegExp(src, flags), rep);
+
   return s;
 }
 
@@ -97,7 +103,9 @@ export function assertClean(s, where) {
     [/::1\b/, "IPv6 loopback"],
     [/Mozilla\/5\.0/, "user-agent"],
   ];
+  for (const src of SECRET_VALUE_LEAKS) checks.push([new RegExp(src), `secret value /${src}/`]);
+  // Never echo the offending text: it is, by definition, the secret.
   for (const [re, name] of checks) {
-    if (re.test(s)) throw new Error(`Redaction failed (${name}) in ${where}: ${s.slice(0, 120)}`);
+    if (re.test(s)) throw new Error(`Redaction failed (${name}) in ${where}`);
   }
 }

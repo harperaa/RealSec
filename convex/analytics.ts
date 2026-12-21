@@ -34,10 +34,14 @@ export const adminStats = query({
   args: { ip: v.optional(v.string()) },
   handler: async (ctx, { ip }) => {
     // XFF-SQL-injection defence: admin-only, and the IP filter is a plain
-    // Array.includes() over typed Convex documents — Convex has no SQL, so the
-    // stored value is never concatenated into a query. The stored IP itself is
-    // the platform-derived address from /api/tracking, never a client
-    // X-Forwarded-For header, so a header payload is inert data either way.
+    // Array.includes() over typed Convex documents — Convex has no SQL, so no
+    // value (filter or stored IP) is ever concatenated into a query, and a
+    // SQL-shaped payload is inert data. The stored IP comes from /api/tracking
+    // via the shared trusted-proxy resolver (clientIp): on Vercel the
+    // platform-set x-vercel-forwarded-for; elsewhere the rightmost x-forwarded-for
+    // entry with a plausibility check — so a client CAN influence the stored
+    // string off-platform, but because it is only ever matched/compared as data
+    // (never executed), the injection class does not exist here regardless.
     await requireAdminQuery(ctx);
     const rows = await ctx.db.query("visitorLogs").withIndex("byCreatedAt").order("desc").take(MAX_SCAN);
     const counts = new Map<string, number>();
