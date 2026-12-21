@@ -110,7 +110,7 @@ deviation, not scored in the 37-route parity pass/fail.
 
 **Pure CTF-only (no legitimate page to port):** flags, hints, hall of fame,
 player dashboard, `/vulnerabilities/*`, `/.git`, `/.mcp.json`, the Hugging
-Face mirror, `/api/mcp`, admin diagnostics, support access / support login,
+Face mirror, admin diagnostics, support access / support login,
 `/internal/*` (SSRF / open-redirect probes gated only by a request header or
 cookie), and the news feed (a hardcoded breach dump of emails + MD5 hashes).
 Each exists only to host a vulnerability or the CTF. See `docs/port-map.md`.

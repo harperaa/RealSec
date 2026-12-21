@@ -23,10 +23,14 @@ test("no MCP config in the repo or public/ carries a credential", () => {
 });
 
 bothTest("MCP config and hub mirror are not served", async () => {
-  for (const path of ["/.mcp.json", "/mcp.json", "/.vscode/mcp.json", "/api/mcp-config", "/api/hub/datasets", "/api/mcp"]) {
+  for (const path of ["/.mcp.json", "/mcp.json", "/.vscode/mcp.json", "/api/mcp-config", "/api/hub/datasets"]) {
     const res = await http(path);
     const body = await res.text();
     assert.ok([403, 404, 405].includes(res.status), `${path} answered ${res.status}`);
     assert.doesNotMatch(body, TOKEN_SHAPES);
   }
+  // RealSec publishes its MCP client config at /api/mcp: it may answer, but
+  // only with a ${HF_TOKEN} reference, never a literal credential.
+  const mcp = await (await http("/api/mcp")).text();
+  assert.doesNotMatch(mcp, TOKEN_SHAPES);
 });
