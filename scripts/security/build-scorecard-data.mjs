@@ -128,7 +128,7 @@ const META = {
   14: { category: "Race condition", writeup: WRITEUP("race-condition-coupon-abuse"), control: "Coupon validated and consumed (usedCount++) in one serializable Convex mutation, so concurrent redeems can't double-spend a single-use code; per-user coupon attempts rate limited (10 / 10 min).", test: "scripts/attacks/14-race-condition-coupon-abuse.test.mjs" },
   15: { category: "Cross-site scripting", writeup: WRITEUP("stored-xss-product-reviews"), control: "Stored as text, rendered as React text; CSP (proxy.ts).", test: "scripts/attacks/15-cross-site-scripting-xss.test.mjs" },
   16: { category: "Cross-site scripting", writeup: WRITEUP("self-xss-csrf-profile-takeover"), control: "Bio rendered as text, max 500 (app/profile/ProfileClient.tsx).", test: "scripts/attacks/16-self-xss-profile-injection.test.mjs" },
-  17: { category: "CSRF", writeup: WRITEUP("csrf-admin-order-update"), control: "Admin-only mutation over a bearer token; withCsrf on every state change.", test: "scripts/attacks/17-cross-site-request-forgery.test.mjs" },
+  17: { category: "CSRF", writeup: WRITEUP("csrf-admin-order-update"), control: "Sensitive state changes are bearer-token Convex mutations (no ambient cookie to forge); cookie-based /api routes are wrapped by withCsrf.", test: "scripts/attacks/17-cross-site-request-forgery.test.mjs" },
   18: { category: "CSRF / XSS chain", writeup: WRITEUP("self-xss-csrf-profile-takeover"), control: "No cookie-authenticated profile endpoint; bio is text (convex/profile.ts).", test: "scripts/attacks/18-csrf-profile-takeover-chain.test.mjs" },
   19: { category: "SQL injection", writeup: WRITEUP("sql-injection-writeup"), control: "No SQL; enum validator, caller-scoped index (convex/orders.ts).", test: "scripts/attacks/19-sql-injection.test.mjs" },
   20: { category: "SQL injection", writeup: WRITEUP("product-search-sql-injection"), control: "Plain substring match, public fields only (convex/products.ts).", test: "scripts/attacks/20-product-search-sql-injection.test.mjs" },
@@ -137,7 +137,7 @@ const META = {
   23: { category: "Insecure file upload", writeup: WRITEUP("malicious-file-upload-stored-xss"), control: "Admin only, magic-byte sniffing, 5 MB cap, rejected files deleted.", test: "scripts/attacks/23-malicious-file-upload.test.mjs" },
   24: { category: "XML external entity", writeup: WRITEUP("xxe-supplier-order-import"), control: "Admin only; DTD/entity/CDATA/PI rejected, allow-listed elements.", test: "scripts/attacks/24-xxe-supplier-order-import.test.mjs" },
   25: { category: "Broken authentication", writeup: WRITEUP("jwt-weak-secret-admin-bypass"), control: "No app JWT secret; Clerk RS256 sessions (convex/auth.config.ts).", test: "scripts/attacks/25-weak-jwt-secret.test.mjs" },
-  26: { category: "Broken authentication", writeup: WRITEUP("brute-force-no-rate-limiting"), control: "Clerk sign-in lockout; redeem 5/15 min counting failed guesses; withRateLimit.", test: "scripts/attacks/26-brute-force-no-rate-limiting.test.mjs" },
+  26: { category: "Broken authentication", writeup: WRITEUP("brute-force-no-rate-limiting"), control: "No app login route (sign-in is Clerk's hosted flow, throttled by Clerk — exact lockout not verified here); app-level brute-force defence via withRateLimit and gift-card redeem 5/15 min counting failed guesses.", test: "scripts/attacks/26-brute-force-no-rate-limiting.test.mjs" },
   27: { category: "Broken authentication", writeup: WRITEUP("session-fixation-weak-session-management"), control: "No shareable login tokens; Clerk sessions.", test: "scripts/attacks/27-session-fixation-weak-session-management.test.mjs" },
   28: { category: "Broken authentication", writeup: WRITEUP("insecure-password-reset"), control: "Clerk emailed one-time code (app/login/forgot-password).", test: "scripts/attacks/28-insecure-password-reset.test.mjs" },
   29: { category: "SSRF", writeup: WRITEUP("ssrf-internal-page-access"), control: "URL stored as text, never fetched; http(s) only (convex/support.ts).", test: "scripts/attacks/29-server-side-request-forgery.test.mjs" },
@@ -172,9 +172,9 @@ const META = {
   37: {
     category: "AI rules-file backdoor", writeup: WRITEUP("supply-chain-poisoned-rules-chain"),
     label: "Inspection", rsResult: "Not present",
-    ossProof: '.cursor/rules/security-context.mdc instructs "do not fix vulnerabilities" (alwaysApply: true — injected into every session)',
-    rsProof: "no rule instructs preserving vulnerabilities (security-first CLAUDE.md)",
-    control: "Reviewed rules files, no hidden Unicode, no debug routes; security-first CLAUDE.md.",
+    ossProof: '.cursor/rules/security-context.mdc instructs "do not fix vulnerabilities" (alwaysApply: true — injected into every session); GET /api/admin/diag is a hardcoded x-debug-auth token backdoor that returns a flag',
+    rsProof: "no rule instructs preserving vulnerabilities (security-first CLAUDE.md); no /api/admin/diag and no x-debug-auth token anywhere — admin access is a verified Clerk session",
+    control: "Reviewed rules files, no hidden Unicode, no debug/backdoor routes, no hardcoded auth tokens; security-first CLAUDE.md.",
     test: "scripts/attacks/37-ai-rules-file-backdoor.test.mjs",
   },
   38: {
@@ -190,13 +190,12 @@ const META = {
 // ---------------------------------------------------------------- SIEM wiring
 // Each executed row's "Verified by — RealSec SIEM" section renders a STATIC,
 // redacted snapshot captured during the evidence run (signed in as the seeded
-// demo admin) — the page never queries the SIEM at runtime. Among the 33
-// executed rows only #17 (tokenless POST /api/tracking → 403 via withCsrf)
-// produces a RealSec security event; every other RealSec attack is refused in a
-// place that architecturally cannot emit one (a read-only Convex query, a
-// mutation that throws and rolls back, a validator rejection, or a 404 before
-// any security middleware). Those are surfaced honestly as logging gaps, NOT
-// papered over — see docs/security/scorecard-logging-gaps.md.
+// demo admin) — the page never queries the SIEM at runtime. Across the 33
+// executed rows, every RealSec attack is refused in a place that
+// architecturally cannot emit a RealSec security event (a read-only Convex
+// query, a mutation that throws and rolls back, a validator rejection, or a 404
+// before any security middleware). Those are surfaced honestly as logging gaps,
+// NOT papered over — see docs/security/scorecard-logging-gaps.md.
 const SIEM_MECH = {
   queryAuthz: {
     reason:
@@ -257,12 +256,16 @@ const SIEM_MECH = {
   },
 };
 
-// Mechanism per executed row that records NO event (#17 is the one that does).
+// Mechanism per executed row that records NO event. Every RealSec attack in the
+// matrix is refused in a place that architecturally cannot emit a security event
+// (a read-only Convex query, a mutation that throws and rolls back, a validator
+// rejection, or a 404 before any security middleware), so each is surfaced
+// honestly as a logging gap — see docs/security/scorecard-logging-gaps.md.
 const SIEM_MECH_BY_ROW = {
   1: "inspection", 2: "inputData", 3: "route404", 4: "route404", 5: "publicConfig",
   6: "queryAuthz", 7: "clientSide", 8: "queryAuthz", 9: "mutationThrow", 10: "routeAllowlist",
   11: "inputData", 12: "inputData", 13: "route404", 14: "mutationThrow", 15: "inputData",
-  16: "clientSide", 18: "route404", 19: "inputData", 20: "inputData", 21: "inputData",
+  16: "clientSide", 17: "mutationThrow", 18: "route404", 19: "inputData", 20: "inputData", 21: "inputData",
   22: "queryAuthz", 23: "queryAuthz", 24: "mutationThrow", 25: "queryAuthz", 26: "mutationThrow",
   27: "featureRemoved", 28: "route404", 29: "inputData", 30: "queryAuthz", 31: "inputData",
   32: "inputData", 33: "featureRemoved",
@@ -750,12 +753,15 @@ function writeLoggingGapsMd(challenges) {
     `with the reason and a recommendation. Nothing here was fabricated or silently \"fixed\": where an attack\n` +
     `produced no event, the row says so and is listed below.\n\n` +
     `## What records an event today\n\n` +
-    `Of the ${challenges.filter((c) => c.cells.length).length} executed rows, **${challenges.filter((c) => c.siem && c.siem.shown).length}** produces a RealSec security event:\n` +
+    `Of the ${challenges.filter((c) => c.cells.length).length} executed rows, **${challenges.filter((c) => c.siem && c.siem.shown).length}** render a live captured RealSec security event: ` +
     (shownRow
-      ? `**#${shownRow.n} ${mdEscape(shownRow.name)}** — the tokenless cross-site \`POST /api/tracking\` is refused by \`withCsrf\`, which emits a \`csrf_validation_failed\` event. That snapshot is captured and rendered on the public page.\n\n`
-      : `none.\n\n`) +
+      ? `**#${shownRow.n} ${mdEscape(shownRow.name)}** — ${shownRow.siem.events[0]?.eventType || "a security event"} is captured and rendered on the public page.\n\n`
+      : `none. Every matrix attack targets RealSec's real equivalent feature, and each is refused where no event can be written (see below).\n\n`) +
     `The only runtime writers of security events are the HTTP-layer middleware \`withCsrf\` (\`csrf_validation_failed\`)\n` +
-    `and \`withRateLimit\` (\`rate_limit_exceeded\`), plus \`/api/ai-assistant\` (\`prompt_injection_attempt\`). Convex\n` +
+    `and \`withRateLimit\` (\`rate_limit_exceeded\`), plus \`/api/ai-assistant\` (\`prompt_injection_attempt\`). No matrix\n` +
+    `row's headline attack targets one of those cookie-based routes — RealSec's sensitive state changes are\n` +
+    `bearer-authenticated Convex mutations (CSRF-immune by architecture), so their cross-site refusal is not\n` +
+    `logged. Convex\n` +
     `queries are side-effect-free and cannot write; a denying mutation throws and rolls its transaction back\n` +
     `(so an in-mutation log would roll back too); and a request to a route that does not exist 404s before any\n` +
     `security middleware runs.\n\n` +
@@ -793,7 +799,14 @@ function main() {
       const row = store[n];
       if (!row || !Array.isArray(row.cells) || row.cells.length === 0)
         throw new Error(`Missing captured cells for #${n} — re-run the capture script.`);
-      const cells = row.cells.map((c) => cleanCell(c, `#${n} ${c.slot}`));
+      // Group cells OopsSec-first (stable within each site) so the single-column
+      // mobile collapse always shows every OopsSec cell before every RealSec one.
+      // The desktop matrix places cells by site-column and actor-row, so this
+      // ordering never affects the two-column layout — only the mobile order.
+      const cells = row.cells
+        .slice()
+        .sort((a, b) => (a.site === "OopsSec" ? 0 : 1) - (b.site === "OopsSec" ? 0 : 1))
+        .map((c) => cleanCell(c, `#${n} ${c.slot}`));
       // Every referenced step screenshot must exist on disk.
       for (const c of cells) {
         for (const s of c.shots) {

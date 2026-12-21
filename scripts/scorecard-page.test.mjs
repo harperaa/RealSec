@@ -25,7 +25,17 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { maskScreenshotText, MASK_RULES, IN_PAGE_SCRUB, VISIBLE_FLAG_MASK } from "./security/mask-flags.mjs";
+import {
+  maskScreenshotText,
+  hasUnmasked,
+  markSecret,
+  MASK_RULES,
+  IN_PAGE_SCRUB,
+  IN_PAGE_SCRUB_ARG,
+  SECRET_VALUE_LEAKS,
+  VISIBLE_FLAG_MASK,
+} from "./security/mask-flags.mjs";
+import { redactEvidence, assertClean } from "./security/redact-evidence.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA_PATH = path.join(ROOT, "docs", "security", "scorecard-data.json");
@@ -372,6 +382,50 @@ test("the shared flag mask turns OSS{…} into a VISIBLE placeholder carrying no
   assert.equal(maskScreenshotText(masked), masked, "masking is idempotent");
 });
 
+test("the mask also redacts secret VALUES: cracked passwords, signing secret, canaries, gift-card/coupon codes, reset and forged tokens", () => {
+  // Synthetic stand-ins only — never a real captured value.
+  const cases = [
+    ["marked secret (cracked password / JWT secret)", `cracked → ${markSecret("hunter2demo")} done`, /hunter2demo/],
+    ["hashcat crack line", "5f4dcc3b5aa765d61d8327deb882cf99:hunter2demo", /hunter2demo/],
+    ["JWT crack line", "<token>:hunter2demo   # the signing secret", /hunter2demo/],
+    ["--secret on a command line", "node forge.js --secret hunter2demo --claims x", /hunter2demo/],
+    ["labelled cracked password", "401 401 200   <- password found: hunter2demo", /hunter2demo/],
+    ["JSON password", '{"email":"alice@example.com","password":"hunter2demo"}', /hunter2demo/],
+    ["canary token", '{"id":"CANARY-SQL-INJECTION-0a1b2c3d4e5f"}', /CANARY-SQL|0a1b2c3d4e5f/],
+    ["gift-card code", '{"code":"QW7E-RT9Y-UP2A"}', /QW7E-RT9Y-UP2A/],
+    ["coupon code", '{"couponCode":"SPRINGDEMO"}', /SPRINGDEMO/],
+    ["partial reset token", "0a1b2c3d…   (reset token)", /0a1b2c3d/],
+    ["partial forged token", "authToken=abcDEF123_-ghiJKL456…", /abcDEF123_-ghiJKL456/],
+    ["full reset token", "token=0a1b2c3d4e5f60718293a4b5c6d7e8f9", /0a1b2c3d4e5f60718293a4b5c6d7e8f9/],
+  ];
+  for (const [name, input, leak] of cases) {
+    const masked = maskScreenshotText(input);
+    assert.ok(!leak.test(masked), `screenshot mask: ${name} survived`);
+    assert.ok(/redacted/.test(masked), `screenshot mask: ${name} shows a VISIBLE mask`);
+    assert.ok(!hasUnmasked(masked), `screenshot mask: ${name} still flagged as unmasked`);
+    assert.equal(maskScreenshotText(masked), masked, `screenshot mask: ${name} is idempotent`);
+    const text = redactEvidence(input);
+    assert.ok(!leak.test(text), `text redactor: ${name} survived`);
+    assert.doesNotThrow(() => assertClean(text, name), `text redactor: ${name} fails assertClean`);
+  }
+  // The literal format placeholder is not a code and stays readable.
+  assert.equal(maskScreenshotText("codes look like XXXX-XXXX-XXXX"), "codes look like XXXX-XXXX-XXXX");
+  // Fail-closed: an unmasked value is detected by both guards.
+  assert.ok(hasUnmasked("QW7E-RT9Y-UP2A") && hasUnmasked("CANARY-X-1") && hasUnmasked(markSecret("x")));
+  assert.throws(() => assertClean("code QW7E-RT9Y-UP2A", "t"), /secret value/);
+  assert.throws(() => assertClean("CANARY-SQL-1", "t"), /secret value/);
+  // The failure message never echoes the secret itself.
+  try {
+    assertClean("code QW7E-RT9Y-UP2A", "t");
+  } catch (e) {
+    assert.ok(!/QW7E/.test(e.message), "assertClean must not echo the leaked value");
+  }
+  // The in-page scrub receives the same rules AND the leak checks.
+  assert.equal(IN_PAGE_SCRUB_ARG[0], MASK_RULES);
+  assert.deepEqual(IN_PAGE_SCRUB_ARG[1], SECRET_VALUE_LEAKS);
+  assert.ok(IN_PAGE_SCRUB.includes("LEAKS_DATA"), "the in-page scrub fails closed on the secret-value leak checks");
+});
+
 test("the capture masks the DOM before EVERY screenshot, fails closed, and shares one rule set", () => {
   const cap = fs.readFileSync(CAPTURE_PATH, "utf8");
   assert.ok(/from "\.\.\/security\/mask-flags\.mjs"/.test(cap), "capture imports the shared mask module");
@@ -424,19 +478,26 @@ test("every row carries a SIEM block with the required shape; executed gaps are 
   }
 });
 
-test("SIEM coverage counts are present and consistent, and exactly #17 records an event", () => {
+test("SIEM coverage counts are present and consistent; every executed row is an honest logging gap", () => {
   const cov = data.coverage;
   for (const f of ["siemShown", "siemScreenshot", "loggingGaps", "loggingGapsWorthLogging"]) {
     assert.ok(typeof cov[f] === "number", `coverage.${f} missing`);
   }
   const shown = data.challenges.filter((c) => c.siem.shown);
   assert.equal(cov.siemShown, shown.length, "siemShown count drift");
-  assert.equal(cov.siemShown, 1, "exactly one executed row should record a security event");
-  assert.equal(shown[0].n, 17, "the recorded event should be row #17 (CSRF on /api/tracking)");
-  assert.equal(shown[0].siem.events[0].eventType, "csrf_validation_failed", "#17 event type");
-  assert.equal(cov.loggingGaps, data.challenges.filter((c) => c.siem.gap).length, "loggingGaps count drift");
+  // Every RealSec attack in the matrix is refused where no security event can be
+  // emitted (a read-only query, a mutation that throws and rolls back, a validator
+  // rejection, or a 404 before any middleware), so no executed row renders a live
+  // captured event — each is surfaced as an honest logging gap instead.
+  assert.equal(cov.siemShown, 0, "no executed row should render a live captured event");
+  const gaps = data.challenges.filter((c) => c.siem.gap);
+  assert.equal(cov.loggingGaps, gaps.length, "loggingGaps count drift");
   assert.equal(cov.loggingGapsWorthLogging, data.challenges.filter((c) => c.siem.gap && c.siem.gap.worth).length, "worth-logging count drift");
-  assert.ok(cov.loggingGaps >= 30, "most executed rows are honest logging gaps");
+  // All 33 executed rows (1–33) carry a gap; the 5 inspection rows (34–38) do not.
+  assert.equal(cov.loggingGaps, 33, "all 33 executed rows are honest logging gaps");
+  for (const c of data.challenges.filter((c) => c.n <= 33)) {
+    assert.ok(c.siem.gap, `#${c.n} should carry a logging-gap classification`);
+  }
 });
 
 test("no OSS{ / IP / UA / token / clerk-id / non-demo email / local path in any SIEM text", () => {

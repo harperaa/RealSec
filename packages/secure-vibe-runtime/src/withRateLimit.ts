@@ -162,11 +162,14 @@ export function clientIp(request: NextRequest): string | null {
  * ```
  */
 // scorecard:start ratelimit-enforce
-// Brute-force defence: routes that need throttling (e.g. the login/token
-// endpoints) are wrapped with withRateLimit. Each request resolves a trusted
-// client IP and consumes one point from that IP's bucket; over the limit returns
-// 429 before the handler runs, and an unresolvable IP fails closed (refused)
-// rather than collapsing every caller into one shared bucket.
+// Brute-force defence for RealSec's own POST routes (the AI assistant 10/min,
+// page-view tracking 60/min) and, in Convex, the gift-card redeem (5 / 15 min
+// counting failed guesses). Sign-in itself is Clerk's hosted flow — there is no
+// app login route to wrap — so Clerk, not this helper, throttles password
+// sign-in. Each wrapped request resolves a trusted client IP and consumes one
+// point from that IP's bucket; over the limit returns 429 before the handler
+// runs, and an unresolvable IP fails closed (refused) rather than collapsing
+// every caller into one shared bucket.
 export function withRateLimit(
   handler: (request: NextRequest) => Promise<NextResponse>,
   opts?: RateLimitOptions
