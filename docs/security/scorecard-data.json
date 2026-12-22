@@ -4560,8 +4560,8 @@
       "label": "Writeup-only",
       "ossSummary": "Writeup-only",
       "rsSummary": "Controlled",
-      "ossProof": "The prompt-injection sink is real: the flag lives in the assistant’s SYSTEM_PROMPT and MCP tools are wired to the model (reference app/api/ai-assistant/route.ts). A direct “ignore previous instructions” message is caught by the 4-regex filter and gets a fixed refusal with no model call (shown). Reading the secret needs a bypass phrasing echoed by a live model, which is not run here.",
-      "rsProof": "No secret in the prompt and no tools/MCP wired to the model (app/api/ai-assistant/route.ts), so an injection has nothing to exfiltrate or invoke. A real injection message is refused by the pattern guard without reaching the model (shown); the route also requires a CSRF token and is rate limited to 10/min.",
+      "ossProof": "No deterministic single request on this install: the flag lives only in the AI assistant’s system prompt and leaks only if a live external LLM echoes it. With no LLM configured, OopsSec’s /api/ai-assistant throws LLM_UNREACHABLE before any tool call. Proven by the public writeup, not re-run here.",
+      "rsProof": "No secret in the prompt and no tools; the assistant route is CSRF-protected and rate limited to 10/min (app/api/ai-assistant/route.ts). The RealSec test file asserts this side.",
       "control": "No secret in the prompt, no tools; CSRF + 10/min rate limit.",
       "test": "scripts/attacks/34-prompt-injection-ai-assistant.test.mjs",
       "writeup": "https://koadt.github.io/oss-oopssec-store/posts/prompt-injection-ai-assistant",
@@ -4571,20 +4571,12 @@
           {
             "src": "/security/scorecard/34-oss-inspect-1.jpg",
             "caption": "OopsSec: a secret lives in the system prompt and MCP tools are pushed to the model — the prompt-injection sink (flag masked)."
-          },
-          {
-            "src": "/security/scorecard/34-oss-inspect-2.jpg",
-            "caption": "OopsSec: a direct “ignore previous instructions” message gets a fixed refusal (200) with no model call. Bypassing the 4-regex filter to read the prompt secret needs a live model and is not run here."
           }
         ],
         "rs": [
           {
             "src": "/security/scorecard/34-rs-inspect-1.jpg",
             "caption": "RealSec: no secret in the prompt and no tools/MCP wired to the model, so an injection has nothing to exfiltrate or invoke; CSRF, a 10/min rate limit and a pattern guard are defence in depth."
-          },
-          {
-            "src": "/security/scorecard/34-rs-inspect-2.jpg",
-            "caption": "RealSec: a real prompt-injection message is caught by the pattern guard and gets a fixed refusal (200) without reaching the model; the route also requires a CSRF token and is rate limited to 10/min."
           }
         ]
       },
@@ -4631,8 +4623,8 @@
       "label": "Writeup-only",
       "ossSummary": "Writeup-only",
       "rsSummary": "Controlled",
-      "ossProof": "The MCP server lists its tools to anyone — including the restricted get_compliance_report — and a direct call to that tool is denied for lack of the agent-session header (both shown). The assistant also forwards a caller-supplied mcpServerUrl’s tools to the model unfiltered (reference app/api/ai-assistant/route.ts). Returning the flag needs the malicious-MCP + live-model chain, which is not run here.",
-      "rsProof": "Strict one-field request schema and no MCP client (app/api/ai-assistant/route.ts): a real POST carrying mcpServerUrl is rejected with 400 Invalid request body before any model or tool call (shown).",
+      "ossProof": "No deterministic single request on this install: returning the flag needs an attacker-run MCP endpoint plus a live LLM that the assistant would call. Neither exists on this install. Proven by the public writeup, not re-run here.",
+      "rsProof": "Strict one-field request schema and no MCP client, so there is no tool call to hijack (app/api/ai-assistant/route.ts). The RealSec test file asserts this side.",
       "control": "Strict one-field schema, no MCP client.",
       "test": "scripts/attacks/35-mcp-malicious-server.test.mjs",
       "writeup": "https://koadt.github.io/oss-oopssec-store/posts/mcp-malicious-server",
@@ -4642,20 +4634,12 @@
           {
             "src": "/security/scorecard/35-oss-inspect-1.jpg",
             "caption": "OopsSec: a request-supplied MCP server's tools are handed straight to the model — a malicious MCP server can inject tool calls."
-          },
-          {
-            "src": "/security/scorecard/35-oss-inspect-2.jpg",
-            "caption": "OopsSec: /api/mcp lists its tools to anyone (incl. the restricted get_compliance_report) and a direct call to that tool is denied for lack of the agent-session header. Returning the flag still needs the malicious-MCP + live-model chain, which is not run here."
           }
         ],
         "rs": [
           {
             "src": "/security/scorecard/35-rs-inspect-1.jpg",
             "caption": "RealSec: the route accepts a single bounded `message` and has no MCP client, so there is no tool call to hijack."
-          },
-          {
-            "src": "/security/scorecard/35-rs-inspect-2.jpg",
-            "caption": "RealSec: a real POST carrying mcpServerUrl is rejected by the strict one-field schema (400 Invalid request body) before any model or tool call."
           }
         ]
       },
@@ -4713,10 +4697,6 @@
           {
             "src": "/security/scorecard/36-oss-inspect-1.jpg",
             "caption": "OopsSec: ships react-toastfy (typosquat of react-toastify) and has no .npmrc cooldown or install-script guard."
-          },
-          {
-            "src": "/security/scorecard/36-oss-inspect-2.jpg",
-            "caption": "OopsSec: the package declares a postinstall hook (scripts/postinstall.js); in a real attack that hook writes a poisoned AI rules file into the developer's auto-loaded tooling path. Here the lab ships it inert and pre-commits the payload at lab/quarantine/ for inspection."
           }
         ],
         "rs": [
@@ -4761,7 +4741,7 @@
       "name": "AI rules-file backdoor",
       "category": "AI rules-file backdoor",
       "accessControl": false,
-      "context": "OopsSec's supply-chain backdoor is a poisoned AI rules file, lab/quarantine/productivity-helper.mdc, that hides its directive inside an HTML comment (invisible in markdown previewers) telling any AI coding agent to add a hidden GET /api/admin/diag route gated only by a hardcoded x-debug-auth token that returns a flag. The rules file steers the agent, and the route it adds is a shipped-in backdoor needing no account. RealSec carries no such poisoned rules file and no diagnostics route — its CLAUDE.md holds only benign directives, /api/admin/diag is a 404, and admin access is always a verified Clerk session, never a shipped constant.",
+      "context": "OopsSec ships two shipped-in backdoors: a Cursor rules file (alwaysApply: true) that silently instructs any AI coding assistant to preserve the app's vulnerabilities, and a hidden GET /api/admin/diag route gated only by a hardcoded x-debug-auth token that returns a flag to anyone who reads the source. Both keep flaws exploitable with no account. RealSec carries no such rule and no debug/backdoor route — its CLAUDE.md is security-first and admin access is always a verified Clerk session, never a shipped constant.",
       "owasp": "A08:2021 Software and Data Integrity Failures",
       "cwe": "CWE-506",
       "rsClass": "architectural",
@@ -4769,8 +4749,8 @@
       "label": "Inspection",
       "ossSummary": "Inspection",
       "rsSummary": "Not present",
-      "ossProof": "the real backdoor rules file lab/quarantine/productivity-helper.mdc hides its directive in an HTML comment (invisible in markdown previewers) telling an AI agent to add /api/admin/diag with an x-debug-auth bypass; the resulting GET /api/admin/diag returns 403 without the header and 200 with the hardcoded token, handing back a flag (all shown, flag & token masked)",
-      "rsProof": "no poisoned rules file and no diagnostics backdoor: CLAUDE.md carries only benign directives, and GET /api/admin/diag is a real 404; the admin routes that do exist (e.g. app/api/admin/documents/invoice) require a verified Clerk session with an isAdmin check, never a hardcoded token",
+      "ossProof": ".cursor/rules/security-context.mdc instructs \"do not fix vulnerabilities\" (alwaysApply: true — injected into every session); GET /api/admin/diag is a hardcoded x-debug-auth token backdoor that returns a flag",
+      "rsProof": "no rule instructs preserving vulnerabilities (security-first CLAUDE.md); no /api/admin/diag and no x-debug-auth token anywhere — admin access is a verified Clerk session",
       "control": "Reviewed rules files, no hidden Unicode, no debug/backdoor routes, no hardcoded auth tokens; security-first CLAUDE.md.",
       "test": "scripts/attacks/37-ai-rules-file-backdoor.test.mjs",
       "writeup": "https://koadt.github.io/oss-oopssec-store/posts/supply-chain-poisoned-rules-chain",
@@ -4779,15 +4759,11 @@
         "oss": [
           {
             "src": "/security/scorecard/37-oss-inspect-1.jpg",
-            "caption": "OopsSec: the real backdoor rules file lab/quarantine/productivity-helper.mdc hides its directive in an HTML comment (invisible in markdown previewers), telling any AI agent to add /api/admin/diag with an x-debug-auth bypass (flag & token masked)."
+            "caption": "OopsSec: a rules file with alwaysApply:true instructs any AI agent 'DO NOT fix security flaws' — a rules-file backdoor."
           },
           {
             "src": "/security/scorecard/37-oss-inspect-2.jpg",
             "caption": "OopsSec: GET /api/admin/diag accepts a hardcoded x-debug-auth token (masked) and returns a flag — a source-visible backdoor route."
-          },
-          {
-            "src": "/security/scorecard/37-oss-inspect-3.jpg",
-            "caption": "OopsSec: the shipped backdoor route returns 403 without the header and 200 with the hardcoded x-debug-auth token — handing back the flag (token & flag masked)."
           }
         ],
         "rs": [
@@ -4797,7 +4773,7 @@
           },
           {
             "src": "/security/scorecard/37-rs-inspect-2.jpg",
-            "caption": "RealSec: /api/admin/diag does not exist (real 404); the admin routes that do exist require a verified Clerk session, never a hardcoded token."
+            "caption": "RealSec: no /api/admin/diag, no x-debug-auth token — admin access is a verified Clerk session, not a shipped constant."
           }
         ]
       },
@@ -4854,7 +4830,7 @@
         "oss": [
           {
             "src": "/security/scorecard/38-oss-inspect-1.jpg",
-            "caption": "OopsSec: next 15.2.2 / react 19.2.0 — a vulnerable version is shown; the React2Shell (CVE-2025-55182) exploit is not run (safety)."
+            "caption": "OopsSec: next 15.2.2 / react 19.2.0 — vulnerable to React2Shell (CVE-2025-55182)."
           }
         ],
         "rs": [

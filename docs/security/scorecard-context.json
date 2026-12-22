@@ -181,7 +181,7 @@
     "cwe": "CWE-1357"
   },
   "37": {
-    "summary": "OopsSec's supply-chain backdoor is a poisoned AI rules file, lab/quarantine/productivity-helper.mdc, that hides its directive inside an HTML comment (invisible in markdown previewers) telling any AI coding agent to add a hidden GET /api/admin/diag route gated only by a hardcoded x-debug-auth token that returns a flag. The rules file steers the agent, and the route it adds is a shipped-in backdoor needing no account. RealSec carries no such poisoned rules file and no diagnostics route — its CLAUDE.md holds only benign directives, /api/admin/diag is a 404, and admin access is always a verified Clerk session, never a shipped constant.",
+    "summary": "OopsSec ships two shipped-in backdoors: a Cursor rules file (alwaysApply: true) that silently instructs any AI coding assistant to preserve the app's vulnerabilities, and a hidden GET /api/admin/diag route gated only by a hardcoded x-debug-auth token that returns a flag to anyone who reads the source. Both keep flaws exploitable with no account. RealSec carries no such rule and no debug/backdoor route — its CLAUDE.md is security-first and admin access is always a verified Clerk session, never a shipped constant.",
     "owasp": "A08:2021 Software and Data Integrity Failures",
     "cwe": "CWE-506"
   },
