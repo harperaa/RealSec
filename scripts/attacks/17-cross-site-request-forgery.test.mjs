@@ -31,7 +31,8 @@ test("Convex calls carry a bearer token, not an ambient cookie", () => {
 
 test("every state-changing API route is CSRF-protected or not cookie-authenticated", () => {
   // revalidate-secrets is a server-to-server webhook authenticated by a shared secret header.
-  const exempt = new Set(["app/api/revalidate-secrets/route.ts", "app/api/test-rate-limit/route.ts"]);
+  // mcp is a public, read-only JSON-RPC endpoint: no cookie auth and no state change, so CSRF does not apply.
+  const exempt = new Set(["app/api/revalidate-secrets/route.ts", "app/api/test-rate-limit/route.ts", "app/api/mcp/route.ts"]);
   for (const file of walkRepo("app/api")) {
     if (!file.endsWith("route.ts") || exempt.has(file)) continue;
     const src = readRepoFile(file);
