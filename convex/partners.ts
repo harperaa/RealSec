@@ -38,6 +38,7 @@ function normalizeKey(raw: string): string {
  * `supplierId`. A missing, malformed, unknown or revoked key all return null,
  * so the caller cannot tell them apart. No request value chooses the supplier.
  */
+// @public-endpoint: partners are not app users, so there is no Clerk identity to check; the 256-bit opaque key is the credential (SHA-256 hash lookup, revocation check, uniform null), results are scoped to the key row's own supplierId (never a request value), and the HTTP route is rate limited.
 export const ordersForKey = query({
   args: { key: v.string() },
   handler: async (ctx, { key }) => {
