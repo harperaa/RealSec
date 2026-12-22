@@ -21,7 +21,7 @@ queries are side-effect-free and cannot write; a denying mutation throws and rol
 (so an in-mutation log would roll back too); and a request to a route that does not exist 404s before any
 security middleware runs.
 
-## Logging gaps (33 rows; 10 judged worth logging)
+## Logging gaps (33 rows; 11 judged worth logging)
 
 | # | Challenge | Why no event is recorded | Recommendation | Worth logging? |
 |---|---|---|---|---|
@@ -57,11 +57,11 @@ security middleware runs.
 | 30 | Weak MD5 hashing (crackable admin password) | RealSec refuses this inside a read-only Convex query (it returns not-found / Unauthorized / Forbidden). A Convex query is side-effect-free and cannot write to the securityEvents table, so no event is emitted by design. | Worth logging — access-control denials and admin-function probes aid enumeration detection — but it must be emitted outside the query (a thin wrapper or scheduled logger), since a query cannot write. | Yes |
 | 31 | Insecure randomness (predictable gift card) | The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event. | Low value — these outcomes are indistinguishable from an honest typo or a no-op; logging them would be noise. | No |
 | 32 | AES-CBC padding oracle (share tokens) | The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event. | Low value — these outcomes are indistinguishable from an honest typo or a no-op; logging them would be noise. | No |
-| 33 | JWT algorithm confusion (partner API RS256→HS256) | The vulnerable feature was removed by design, so the route 404s and no code path exists to emit an event. | Not applicable — there is no feature to instrument. | No |
+| 33 | JWT algorithm confusion (partner API RS256→HS256) | RealSec refuses this at the partner route's bearer-credential check — a uniform 401 for a missing, malformed, unknown or revoked key — and the handler records no security event for a failed partner authentication today. | Worth logging — repeated partner-key failures are credential-stuffing signal — but it is not emitted today; the route returns 401 without writing an event. | Yes |
 
 ## Recommendation summary
 
-The 10 rows marked **Yes** are access-control denials and privileged-function / rate-limit
+The 11 rows marked **Yes** are access-control denials and privileged-function / rate-limit
 trips (IDOR/BOLA/BFLA, forged-token and admin-function probes, the gift-card brute-force throttle). They are
 worth recording for detection, but — because Convex queries cannot write and denying mutations roll back —
 each must be emitted **outside** the denying function: a thin logging wrapper, a scheduled logger, or at the

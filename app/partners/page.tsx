@@ -13,12 +13,16 @@ import Footer from "../components/Footer";
  * it minted sandbox tokens with no auth. See
  * scripts/attacks/33-jwt-algorithm-confusion.test.mjs.
  *
- * RealSec keeps the page's path and marketing look but removes every
- * exploitable part: there is no `/api/partner/*` endpoint, no published key
- * material, no JWKS/PEM links, no sandbox-token minting, no partner directory
- * (which leaked real partner IDs), and none of the "whoever the token says you
- * are is who you are" design. The "try it" panels are replaced with a
- * contact-our-team placeholder. This is marketing copy only; it exposes no data.
+ * RealSec keeps the page's path and marketing look and ships a hardened
+ * equivalent of the API: GET /api/partner/orders authenticates with an opaque
+ * hashed bearer key (convex/partners.ts) — no JWT, so no RS256→HS256 algorithm
+ * confusion; the partner is the key's own stored supplierId, never a request
+ * value, so no BOLA. There is no published key material, no JWKS/PEM links, no
+ * anonymous sandbox-token minting, and no partner directory (which leaked real
+ * partner IDs). Keys are issued to approved suppliers out of band (admin-only
+ * partners.issueKey), so the page keeps a contact-our-team panel rather than a
+ * public "generate a token" button. This page is marketing copy only; it
+ * exposes no data.
  */
 
 export const metadata = {

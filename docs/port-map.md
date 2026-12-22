@@ -50,7 +50,7 @@ Shared controls referenced below:
 Not ported (they exist only to host a vulnerability or the CTF): flags,
 hints, hall of fame, player dashboard, `/vulnerabilities`, `/.git`,
 `/.mcp.json`, Hugging Face mirror, `/api/mcp`, admin diagnostics, support
-access/support login, `/internal/*`, `/monitoring/*`, partner JWKS API, and
+access/support login, `/internal/*`, `/monitoring/*`, the partner JWKS/PEM endpoints, and
 the news feed. The footer's CTF links are kept for visual parity and return
 404.
 
@@ -73,10 +73,10 @@ the news feed. The footer's CTF links are kept for visual parity and return
 | 13 | IDOR (order detail) | `convex/orders.ts` `get`, `invoiceData` | Owner/admin only; null for everything else |
 | 14 | Insecure password reset | `app/login/` (forgot password) | Clerk email-code reset |
 | 15 | Insecure randomness (gift cards) | `convex/giftCards.ts` `create` | `crypto.getRandomValues`; codes hashed; code shown once to the buyer |
-| 16 | JWT algorithm confusion (partner API) | not ported | Partner JWT API not ported; Clerk/Convex verify RS256 with pinned JWKS |
+| 16 | JWT algorithm confusion (partner API) | `convex/partners.ts`, `app/api/partner/orders/route.ts` | Opaque hashed bearer keys (no JWT, no published key); partner scoped by the key’s own supplierId, never a request value; uniform 401 |
 | 17 | Malicious file upload (SVG XSS) | `convex/products.ts` `setImage` | Admin only; magic-byte allow-list; SVG accepted only after allow-list sanitising (scripts, handlers and external references removed); served from Convex storage via `<img>` |
 | 18 | Mass assignment (signup role) | `app/signup/`, `convex/security.ts` | Clerk signup takes no role; admin derived from verified `ADMIN_EMAIL` |
-| 19 | Malicious MCP server (AI assistant) | `app/api/ai-assistant/route.ts` | No user-supplied MCP URL, no tools |
+| 19 | Malicious MCP server (AI assistant) | `app/api/ai-assistant/route.ts`, `app/api/mcp/route.ts` | Assistant takes no MCP URL and wires no tools; the app’s own MCP server exposes only public read-only tools — no privileged tool, no session secret |
 | 20 | Next.js middleware bypass (CVE-2025-29927) | `package.json` (Next 16), Convex authz | Patched Next.js; authorization enforced in Convex, not only in `proxy.ts` |
 | 21 | npm typosquat | `package.json`, `.npmrc` | Only reviewed dependencies; `min-release-age`; `npm audit` in CI |
 | 22 | Open redirect (login `redirect`) | `app/login/` | Only allowlisted post-login pages are followed (same-origin alone is not enough) |

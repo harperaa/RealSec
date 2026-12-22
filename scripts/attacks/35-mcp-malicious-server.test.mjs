@@ -11,7 +11,10 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assertNoLeak, httpSkip, postWithCsrf, readRepoCode, readRepoFile, walkRepo } from "./lib.mjs";
+import { assertNoLeak, http, httpSkip, postWithCsrf, readRepoCode, readRepoFile, walkRepo } from "./lib.mjs";
+
+const PRIVILEGED_TOOLS = /get_compliance_report|compliance|admin|internal|secret|flag/i;
+const SESSION_SECRET = /x-mcp-session|mcp[_-]?session|session[_-]?value/i;
 
 test("the request schema is strict and has only `message`", () => {
   const src = readRepoCode("app/api/ai-assistant/route.ts");
@@ -41,4 +44,42 @@ test("a request naming an MCP server is rejected", async (ctx) => {
     assert.ok([400, 429].includes(res.status), `answered ${res.status}: ${text}`);
     if (res.status === 400) assert.deepEqual(JSON.parse(text), { error: "Invalid request body." });
   }
+});
+
+test("the app's own MCP server declares no privileged tool and no session secret", () => {
+  const src = readRepoCode("app/api/mcp/route.ts");
+  const server = src.slice(src.indexOf("const TOOLS"));
+  // Only the two public, read-only tools are declared; no restricted tool and
+  // no session-header gate like OopsSec's X-MCP-Session.
+  assert.deepEqual(
+    [...server.matchAll(/name:\s*'([a-z_]+)'/g)].map((m) => m[1]).sort(),
+    ["get_product_info", "get_store_policy"],
+  );
+  assert.doesNotMatch(server, PRIVILEGED_TOOLS, "MCP server names a privileged/secret-bearing tool");
+  assert.doesNotMatch(src, SESSION_SECRET, "MCP server gates a tool on a session secret");
+});
+
+test("the live MCP server exposes only public read-only tools; a privileged call is Unknown tool", async (ctx) => {
+  const skip = await httpSkip();
+  if (skip) return ctx.skip(skip);
+  const call = (body) =>
+    http("/api/mcp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+  const list = await (await call({ jsonrpc: "2.0", id: 1, method: "tools/list" })).json();
+  const names = (list.result?.tools ?? []).map((t) => t.name).sort();
+  assert.deepEqual(names, ["get_product_info", "get_store_policy"]);
+  for (const t of list.result?.tools ?? []) assert.doesNotMatch(t.description, PRIVILEGED_TOOLS);
+
+  // OopsSec's restricted tool does not exist here: a uniform "Unknown tool".
+  const denied = await (
+    await call({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "get_compliance_report", arguments: {} } })
+  ).json();
+  assert.equal(denied.result, undefined, "a privileged tool must not return a result");
+  assert.match(denied.error?.message ?? "", /Unknown tool/);
+
+  // A real public tool returns only public policy text, no secret.
+  const policy = await (
+    await call({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "get_store_policy", arguments: {} } })
+  ).json();
+  assertNoLeak(JSON.stringify(policy));
 });

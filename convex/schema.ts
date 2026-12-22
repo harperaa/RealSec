@@ -187,6 +187,23 @@ export default defineSchema({
       createdAt: v.number(),
     }).index("byChannel", ["channel"]),
 
+    // Partner API credentials. A partner authenticates with an opaque random
+    // bearer key; only its SHA-256 is stored (the key itself is shown once at
+    // issuance), and the key is bound server-side to exactly one supplierId.
+    // Authorization is the key's own supplierId — never a value in the request
+    // — so there is no object-level access to tamper with, and there is no JWT
+    // and no published key, so the RS256→HS256 algorithm-confusion class that
+    // broke OopsSec's partner API cannot exist here.
+    partnerApiKeys: defineTable({
+      keyHash: v.string(),
+      supplierId: v.string(),
+      label: v.string(),
+      createdAt: v.number(),
+      revokedAt: v.optional(v.number()),
+    })
+      .index("byKeyHash", ["keyHash"])
+      .index("bySupplier", ["supplierId"]),
+
     streamConfig: defineTable({
       title: v.string(),
       liveVideoId: v.string(),

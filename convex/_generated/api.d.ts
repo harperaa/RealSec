@@ -19,6 +19,7 @@ import type * as lib_securityCounts from "../lib/securityCounts.js";
 import type * as lib_securityLogger from "../lib/securityLogger.js";
 import type * as lib_store from "../lib/store.js";
 import type * as orders from "../orders.js";
+import type * as partners from "../partners.js";
 import type * as paymentAttemptTypes from "../paymentAttemptTypes.js";
 import type * as paymentAttempts from "../paymentAttempts.js";
 import type * as products from "../products.js";
@@ -52,6 +53,7 @@ declare const fullApi: ApiFromModules<{
   "lib/securityLogger": typeof lib_securityLogger;
   "lib/store": typeof lib_store;
   orders: typeof orders;
+  partners: typeof partners;
   paymentAttemptTypes: typeof paymentAttemptTypes;
   paymentAttempts: typeof paymentAttempts;
   products: typeof products;

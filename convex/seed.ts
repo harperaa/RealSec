@@ -9,10 +9,14 @@
 import { v } from "convex/values";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
-import { roundMoney } from "./lib/store";
+import { roundMoney, sha256Hex } from "./lib/store";
 import { OFFICIAL_VIDEO_ID } from "./stream";
 
 const img = (id: string) => `https://images.unsplash.com/${id}?q=80&w=500&auto=format&fit=crop`;
+
+/** DEV demo partner key (not a secret; only its hash is stored). */
+export const DEMO_PARTNER_KEY =
+  "rsk_live_6b1f0c7a4e9d2b85f3a16c0d7e4f928b5a3c1d0e8f7b6a594837261504f3e2d1";
 
 export const PRODUCTS = [
   ["Artisan Sourdough Bread", 5.49, "Handcrafted sourdough bread with a crispy crust and soft, tangy interior.", "photo-1509440159596-0249088772ff"],
@@ -129,6 +133,37 @@ export const catalog = internalMutation({
         await ctx.db.insert("visitorLogs", { ip, userAgent, path, createdAt: t + k * 60_000 });
       }
     }
+
+    // Demo Partner API data (SUP-DEMO): a few PARTNER_PORTAL purchase orders and
+    // one sandbox key, so the scorecard capture can show a partner reading its
+    // OWN orders. The key is a DEV demo credential (not a secret); only its
+    // SHA-256 is stored, matching the real issuance path (partners.issueKey).
+    if ((await ctx.db.query("partnerApiKeys").first()) === null) {
+      await ctx.db.insert("partnerApiKeys", {
+        keyHash: await sha256Hex(DEMO_PARTNER_KEY),
+        supplierId: "SUP-DEMO",
+        label: "Demo Partner (sandbox)",
+        createdAt: Date.now(),
+      });
+    }
+    const hasPartnerOrders = (
+      await ctx.db.query("supplierOrders").withIndex("byChannel", (q) => q.eq("channel", "PARTNER_PORTAL")).take(1)
+    ).length;
+    if (!hasPartnerOrders) {
+      const pos: [string, number, string][] = [
+        ["PO-DEMO-0001", 842.5, "Weekly bakery resupply."],
+        ["PO-DEMO-0002", 1310.75, "Seasonal produce order."],
+        ["PO-DEMO-0003", 455.0, "Cheese board restock."],
+      ];
+      const base = Date.now();
+      for (const [k, [orderId, total, notes]] of pos.entries()) {
+        await ctx.db.insert("supplierOrders", {
+          supplierId: "SUP-DEMO", orderId, total, notes,
+          channel: "PARTNER_PORTAL", createdAt: base - k * 86_400_000,
+        });
+      }
+    }
+
     return { products: ids.length };
   },
 });
