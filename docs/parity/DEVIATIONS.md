@@ -62,7 +62,7 @@ diff measures layout, not volatile data:
 | `/admin/documents` | Real `documents/` directory on disk; invoice files show sizes | Fixed virtual tree (readme + one invoice per order); invoice sizes blank | No filesystem reads (path traversal). PDFs are rendered in memory on request, so there is no size to list |
 | Admin PDF viewer | `<iframe src="/api/files?file=…">` | `<iframe src="blob:…">` after an authenticated fetch | `X-Frame-Options: DENY` / `frame-ancestors 'none'` stay on every response; CSP `frame-src` gains `blob:` only |
 | Login / signup / reset errors | Distinct "user not found" vs "wrong password" | One generic message; Clerk handles lockout and reset codes | Account enumeration and brute force |
-| `/support/ai-assistant` | Accepts an `mcpServerUrl`; prompt embeds a secret code | Same UI; no MCP field accepted, no secret in the prompt | Prompt injection and malicious-MCP vulnerabilities |
+| `/support/ai-assistant` + `/api/mcp` | Assistant accepts an `mcpServerUrl` and hands a request-supplied MCP server's tools to the model; the MCP server exposes a privileged `get_compliance_report` tool gated on an `X-MCP-Session` secret | Assistant takes a strict one-field `message` schema (no MCP URL, no tools); the app's own MCP server (`app/api/mcp/route.ts`) exposes only public, read-only tools — no privileged tool, no session secret | Prompt injection and malicious-MCP vulnerabilities |
 | `/monitoring` + `/monitoring/siem` (SIEM console) | Unauthenticated: a fake login form accepting hardcoded `root`/`admin`, a forgeable `siem_session` cookie, and a logs API that streams the raw `logs/app.log` (leaking plaintext passwords) | Same path and SIEM look, **admin-only**: no login form, no hardcoded credentials, no raw log file. Access is decided server-side (`checkIsAdmin` → verified `ADMIN_EMAIL`) and re-checked by every Convex query; anonymous is redirected to sign-in by `proxy.ts`, signed-in non-admins get Access Denied. It shows structured `securityEvents` (blocked attack attempts the app's controls recorded), never secrets. This is an **intentional deviation**, not scored in the 37-route parity pass/fail; evidence in `docs/parity/evidence/monitoring/`. The canonical dashboard at `/dashboard/security` is kept and shows the same data. |
 | `/dashboard/security` (security dashboard) | No OopsSec counterpart (Secure Vibe Coding OS-native page) | Restyled to the RealSec **SIEM look** (full-width, dark `#0a0e17`, cyan mono header, matching `/monitoring/siem`); the dashboard **left sidebar is intentionally removed** for this route (via `app/dashboard/layout.tsx`) so the console is full-width. All data and functionality are preserved: stat cards (Total / Critical / High / Medium / Low / Status), time-range + status + event-type filters, and the Recent Security Events feed. Admin-only; two links (Security Monitor → `/dashboard/security`, SIEM Console → `/monitoring/siem`) are appended to the bottom of the `/admin` panel's link grid in the existing card style. Evidence: `docs/parity/evidence/monitoring/05-dashboard-security-siem.png`, `06-admin-security-links.png`. |
 | `/profile` bio hint | "Bio supports basic HTML formatting for rich text display." | "Your bio is displayed as plain text." | Self-XSS: the bio is rendered as text (within threshold: desktop 0.06%, mobile 0.21%) |
@@ -98,11 +98,16 @@ OopsSec's `/partners` advertises a JWT partner API and publishes its RSA public
 key, while the token verifier also accepts `HS256` keyed off that public key
 (algorithm confusion) and authorizes solely on the token's `sub` claim (BOLA),
 leaking another supplier's orders (including a flag). RealSec keeps the marketing
-page's path and look but removes the exploitable API and the key material, and
-replaces the "try it" panels with a "contact us for partner access" placeholder.
-`app/partners/page.tsx` is marketing copy only and exposes no data; RealSec ships
-no `/api/partner/*` endpoint and no `/.well-known/*` key material. The footer's
-"Partner API" link, previously a 404, now resolves. Evidence:
+page's path and look and ships a hardened equivalent of the API. `GET
+/api/partner/orders` authenticates with an opaque, SHA-256-hashed bearer key
+(`convex/partners.ts`, `convex/schema.ts` `partnerApiKeys`): there is no JWT and
+no `alg` to confuse, no published signing key, and the partner is the key row's
+own `supplierId` — never a request value — so one partner can only read its own
+orders (no BOLA). There is no `/.well-known/*` key material and no anonymous
+sandbox-token minting; keys are issued out of band by an admin
+(`partners.issueKey`), so the page keeps a "contact us for partner access"
+placeholder instead of a public token button. Every auth failure is a uniform
+401. The footer's "Partner API" link, previously a 404, now resolves. Evidence:
 `docs/parity/evidence/partners/partners-secured.png`. This is an intentional
 deviation, not scored in the 37-route parity pass/fail.
 

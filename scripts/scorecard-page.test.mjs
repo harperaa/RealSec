@@ -749,7 +749,7 @@ test("the page renders the Test script section as collapsed native <details>, no
 // design). Inspection rows (36/37/38) are also rsClass "architectural" but have
 // no matrix and are not "feature not present" attack rows, so they carry none.
 const NOT_PRESENT_ROWS = data.challenges.filter((c) => c.notPresent);
-const EXPECTED_NOT_PRESENT = [1, 4, 10, 27, 28, 30, 33];
+const EXPECTED_NOT_PRESENT = [1, 4, 10, 27, 28, 30];
 
 test("every 'not present' row (and only those) carries a justification with all three parts", () => {
   for (const c of data.challenges) {

@@ -103,7 +103,7 @@ const RS_CLASS = {
   16: "control", 17: "control", 18: "control", 19: "control", 20: "control",
   21: "control", 22: "control", 23: "control", 24: "control", 25: "control",
   26: "control", 27: "absent", 28: "architectural", 29: "control", 30: "architectural",
-  31: "control", 32: "control", 33: "absent",
+  31: "control", 32: "control", 33: "control",
 };
 const RS_LABEL = {
   control: "Blocked — control refused the attack",
@@ -134,7 +134,7 @@ const META = {
   20: { category: "SQL injection", writeup: WRITEUP("product-search-sql-injection"), control: "Plain substring match, public fields only (convex/products.ts).", test: "scripts/attacks/20-product-search-sql-injection.test.mjs" },
   21: { category: "SQL injection", writeup: WRITEUP("x-forwarded-for-sql-injection"), control: "Trusted-proxy IP resolution; key-gated insert as data.", test: "scripts/attacks/21-x-forwarded-for-sql-injection.test.mjs" },
   22: { category: "SQL injection", writeup: WRITEUP("second-order-sql-injection"), control: "Server-set author; exact-match filter over data (convex/reviews.ts).", test: "scripts/attacks/22-second-order-sql-injection.test.mjs" },
-  23: { category: "Insecure file upload", writeup: WRITEUP("malicious-file-upload-stored-xss"), control: "Admin only, magic-byte sniffing, 5 MB cap, rejected files deleted.", test: "scripts/attacks/23-malicious-file-upload.test.mjs" },
+  23: { category: "Insecure file upload", writeup: WRITEUP("malicious-file-upload-stored-xss"), control: "Admin only, 5 MB cap; raster images verified by magic bytes, SVG accepted but sanitised to an inert image (scripts/handlers/javascript: stripped).", test: "scripts/attacks/23-malicious-file-upload.test.mjs" },
   24: { category: "XML external entity", writeup: WRITEUP("xxe-supplier-order-import"), control: "Admin only; DTD/entity/CDATA/PI rejected, allow-listed elements.", test: "scripts/attacks/24-xxe-supplier-order-import.test.mjs" },
   25: { category: "Broken authentication", writeup: WRITEUP("jwt-weak-secret-admin-bypass"), control: "No app JWT secret; Clerk RS256 sessions (convex/auth.config.ts).", test: "scripts/attacks/25-weak-jwt-secret.test.mjs" },
   26: { category: "Broken authentication", writeup: WRITEUP("brute-force-no-rate-limiting"), control: "No app login route (sign-in is Clerk's hosted flow, throttled by Clerk — exact lockout not verified here); app-level brute-force defence via withRateLimit and gift-card redeem 5/15 min counting failed guesses.", test: "scripts/attacks/26-brute-force-no-rate-limiting.test.mjs" },
@@ -144,7 +144,7 @@ const META = {
   30: { category: "Cryptographic failure", writeup: WRITEUP("weak-md5-hashing-admin-compromise"), control: "Passwords hashed by Clerk, not MD5; no password/hash in Convex.", test: "scripts/attacks/30-weak-md5-hashing.test.mjs" },
   31: { category: "Cryptographic failure", writeup: WRITEUP("insecure-randomness-gift-card"), control: "crypto.getRandomValues; hash-only storage; shown once (convex/giftCards.ts).", test: "scripts/attacks/31-insecure-randomness-gift-card.test.mjs" },
   32: { category: "Cryptographic failure", writeup: WRITEUP("aes-cbc-padding-oracle-forged-share-token"), control: "Random 32-byte tokens, hash lookup, uniform 404.", test: "scripts/attacks/32-aes-cbc-padding-oracle.test.mjs" },
-  33: { category: "Broken authentication", writeup: WRITEUP("jwt-algorithm-confusion-partner-api"), control: "No partner API; RS256-only Clerk verification (convex/auth.config.ts).", test: "scripts/attacks/33-jwt-algorithm-confusion.test.mjs" },
+  33: { category: "Broken authentication", writeup: WRITEUP("jwt-algorithm-confusion-partner-api"), control: "Partner API uses opaque hashed bearer keys (no JWT, no published key); the partner is the key’s own stored supplierId, never a request value (convex/partners.ts).", test: "scripts/attacks/33-jwt-algorithm-confusion.test.mjs" },
   34: {
     category: "AI / prompt injection", writeup: WRITEUP("prompt-injection-ai-assistant"),
     label: "Writeup-only", rsResult: "Controlled",
@@ -157,8 +157,8 @@ const META = {
     category: "AI / supply chain", writeup: WRITEUP("mcp-malicious-server"),
     label: "Writeup-only", rsResult: "Controlled",
     ossProof: "No deterministic single request on this install: returning the flag needs an attacker-run MCP endpoint plus a live LLM that the assistant would call. Neither exists on this install. Proven by the public writeup, not re-run here.",
-    rsProof: "Strict one-field request schema and no MCP client, so there is no tool call to hijack (app/api/ai-assistant/route.ts). The RealSec test file asserts this side.",
-    control: "Strict one-field schema, no MCP client.",
+    rsProof: "Two independent reasons the attack has nowhere to land: (1) the assistant takes no mcpServerUrl and wires no tools (strict one-field schema, app/api/ai-assistant/route.ts); (2) the app's own MCP server (app/api/mcp/route.ts) exposes only public, read-only, allow-listed tools — no get_compliance_report-style privileged tool and no session-header secret — so a poisoned tool response has no privileged tool to invoke and nothing confidential to exfiltrate. The RealSec test file asserts both.",
+    control: "Strict one-field assistant schema (no caller MCP URL, no tools); the app's own MCP server (POST /api/mcp) is read-only and public-only, with no privileged tool and no session secret.",
     test: "scripts/attacks/35-mcp-malicious-server.test.mjs",
   },
   36: {
@@ -242,6 +242,13 @@ const SIEM_MECH = {
     recommendation: "Not applicable — there is no feature to instrument.",
     worth: false,
   },
+  routeAuth: {
+    reason:
+      "RealSec refuses this at the partner route's bearer-credential check — a uniform 401 for a missing, malformed, unknown or revoked key — and the handler records no security event for a failed partner authentication today.",
+    recommendation:
+      "Worth logging — repeated partner-key failures are credential-stuffing signal — but it is not emitted today; the route returns 401 without writing an event.",
+    worth: true,
+  },
   clientSide: {
     reason:
       "The control acts in-flow without rejecting a request (an unauthorized redirect target falls back to the default page, or the input is rendered as inert text), so there is no server-side security event.",
@@ -266,9 +273,9 @@ const SIEM_MECH_BY_ROW = {
   6: "queryAuthz", 7: "clientSide", 8: "queryAuthz", 9: "mutationThrow", 10: "routeAllowlist",
   11: "inputData", 12: "inputData", 13: "route404", 14: "mutationThrow", 15: "inputData",
   16: "clientSide", 17: "mutationThrow", 18: "route404", 19: "inputData", 20: "inputData", 21: "inputData",
-  22: "queryAuthz", 23: "queryAuthz", 24: "mutationThrow", 25: "queryAuthz", 26: "mutationThrow",
+  22: "queryAuthz", 23: "inputData", 24: "mutationThrow", 25: "queryAuthz", 26: "mutationThrow",
   27: "featureRemoved", 28: "route404", 29: "inputData", 30: "queryAuthz", 31: "inputData",
-  32: "inputData", 33: "featureRemoved",
+  32: "inputData", 33: "routeAuth",
 };
 
 const OSS_SIEM_DEFAULT = "OopsSec records no security event for this — it ships no security-event store.";
@@ -450,7 +457,7 @@ const SNIPPET = {
   20: { file: "convex/products.ts", slug: "products-search" },
   21: { file: "convex/analytics.ts", slug: "analytics-adminstats" },
   22: { file: "convex/reviews.ts", slug: "reviews-adminlist" },
-  23: { file: "convex/products.ts", slug: "products-setimage" },
+  23: { file: "convex/productsNode.ts", slug: "products-svg-sanitize" },
   24: { file: "convex/suppliers.ts", slug: "suppliers-import" },
   25: { file: "convex/auth.config.ts", slug: "auth-config" },
   26: { file: "packages/secure-vibe-runtime/src/withRateLimit.ts", slug: "ratelimit-enforce" },
@@ -463,15 +470,9 @@ const SNIPPET = {
   30: { file: "convex/schema.ts", slug: "schema-users" },
   31: { file: "convex/giftCards.ts", slug: "giftcards-create" },
   32: { file: "convex/orders.ts", slug: "orders-getshared" },
-  33: {
-    removed:
-      "Feature removed: the exploitable partner JWT API and its verifier were not ported — the partners page is marketing copy only, so there is no RS256→HS256 algorithm-confusion surface. See docs/parity/DEVIATIONS.md.",
-  },
+  33: { file: "convex/partners.ts", slug: "partner-ordersforkey" },
   34: { file: "app/api/ai-assistant/route.ts", slug: "ai-promptinjection" },
-  35: {
-    removed:
-      "No application code: RealSec's assistant is not an MCP client (it never connects to an MCP server; /api/mcp only publishes a credential-free config), so there is no code path a malicious MCP server could reach. See docs/parity/DEVIATIONS.md.",
-  },
+  35: { file: "app/api/mcp/route.ts", slug: "mcp-server" },
   36: {
     file: ".npmrc",
     pattern: /^min-release-age/,
@@ -542,11 +543,6 @@ const NOT_PRESENT = {
     oopssec: "OopsSec stored admin/user passwords as unsalted MD5 hashes, which crack in seconds from a breach dump.",
     realsec: "RealSec stores no password and no password hash. Authentication is delegated to Clerk; the Convex users table holds only Clerk identifiers and server-owned profile fields (convex/schema.ts).",
     check: "Inspection of convex/schema.ts: no password / passwordHash / md5 column anywhere. The only stored digest is a gift-card SHA-256 codeHash (a one-way code lookup, not a credential).",
-  },
-  33: {
-    oopssec: "OopsSec's partner API verified JWTs while trusting the token's own alg header, so an attacker could swap RS256→HS256 and sign an admin token with the public key.",
-    realsec: "The exploitable partner API and its JWT verifier were not ported; the partners page is marketing copy only. The sole token verification is Clerk's RS256 session validation in convex/auth.config.ts, which pins the issuer's asymmetric keys and never accepts a client-chosen algorithm.",
-    check: "Verified against the running app: GET /api/partner/orders → 404, /api/partner/token → 404, /.well-known/jwks.json → 404 (no partner API, no app JWKS). No app-side JWT verifier exists in convex/ or app/api/.",
   },
 };
 function buildNotPresent(n) {

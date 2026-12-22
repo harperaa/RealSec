@@ -63,8 +63,8 @@ export default function ProductsManagementClient() {
         storageId: Id<"_storage">;
       };
 
-      // 2. Server verifies magic bytes (JPEG/PNG/GIF/WebP only, no SVG) and
-      //    attaches the file; anything else is deleted and rejected.
+      // 2. Server verifies magic bytes (JPEG/PNG/GIF/WebP) or sanitises an
+      //    SVG into an inert image; anything else is deleted and rejected.
       const result = await setImage({ productId, storageId });
 
       setUploadSuccess(`Image uploaded successfully for ${result.productName}`);
@@ -196,7 +196,7 @@ export default function ProductsManagementClient() {
                       fileInputRefs.current[product.id] = el;
                     }}
                     type="file"
-                    accept="image/jpeg,image/png,image/gif,image/webp"
+                    accept="image/jpeg,image/png,image/gif,image/webp,image/svg+xml"
                     onChange={(e) => handleFileChange(product.id, e)}
                     className="hidden"
                   />

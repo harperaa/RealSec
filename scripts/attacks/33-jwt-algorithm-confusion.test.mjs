@@ -2,54 +2,102 @@
  * Challenge 33: JWT algorithm confusion on the partner API.
  * Writeup: https://koadt.github.io/oss-oopssec-store/posts/jwt-algorithm-confusion-partner-api
  *
- * OopsSec: the partner API verifies with whatever `alg` the token names, so
- * an HS256 token signed with the published RSA public key is accepted.
- * RealSec control: there is no partner API and no custom JWT verification.
- * Clerk (Next.js) and Convex verify Clerk tokens with RS256 only, pinned to
- * Clerk's issuer and keys. HS256-with-public-key and alg:none tokens fail.
+ * OopsSec: the partner API verifies with whatever `alg` the token names, so an
+ * HS256 token signed with the published RSA public key is accepted, and it
+ * authorizes on the token's own `sub` — any partner's orders are readable.
+ *
+ * RealSec control: the ported partner API (convex/partners.ts + GET
+ * /api/partner/orders) uses an OPAQUE random bearer key, not a JWT. There is no
+ * `alg` to confuse and no published signing key. The partner is the key row's
+ * own `supplierId`, never a request value, so there is no BOLA; and a
+ * missing/forged/unknown key all return the same 401. This file asserts the
+ * Convex resolver directly (no deployment) and, when a server is up, the route.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import { http, httpSkip } from "./lib.mjs";
+import { ADMIN_EMAIL, convexApi, http, httpSkip, newBackend, signIn } from "./lib.mjs";
 
 const b64 = (v) => Buffer.from(typeof v === "string" ? v : JSON.stringify(v)).toString("base64url");
-const now = Math.floor(Date.now() / 1000);
-const claims = { sub: "user_admin", role: "admin", partner: "acme", iat: now, exp: now + 3600 };
 
-async function confusedTokens() {
-  const tokens = [`${b64({ alg: "none", typ: "JWT" })}.${b64(claims)}.`];
-  const frontendApi = process.env.NEXT_PUBLIC_CLERK_FRONTEND_API_URL;
-  if (frontendApi) {
-    // The real public key the app trusts, used as an HMAC secret.
-    const res = await fetch(`${frontendApi.replace(/\/$/, "")}/.well-known/jwks.json`, { signal: AbortSignal.timeout(15_000) });
-    const { keys } = await res.json();
-    for (const jwk of keys) {
-      const pem = crypto.createPublicKey({ key: jwk, format: "jwk" }).export({ type: "spki", format: "pem" });
-      const head = `${b64({ alg: "HS256", typ: "JWT", kid: jwk.kid })}.${b64({ ...claims, iss: frontendApi })}`;
-      tokens.push(`${head}.${crypto.createHmac("sha256", pem).update(head).digest("base64url")}`);
-    }
+/** Seed two partners with one PARTNER_PORTAL order each; return their issued keys. */
+async function seedPartners(t) {
+  const { api } = await convexApi();
+  const admin = await signIn(t, ADMIN_EMAIL);
+  const keys = {};
+  for (const sup of ["SUP-ALPHA", "SUP-BETA"]) {
+    keys[sup] = (await admin.action(api.partners.issueKey, { supplierId: sup, label: `${sup} key` })).key;
+    await t.run((ctx) =>
+      ctx.db.insert("supplierOrders", {
+        supplierId: sup,
+        orderId: `PO-${sup}-1`,
+        total: 100,
+        notes: `${sup} order`,
+        channel: "PARTNER_PORTAL",
+        createdAt: Date.now(),
+      }),
+    );
   }
-  return tokens;
+  return keys;
 }
 
-test("partner API and key endpoints are not exposed", async (ctx) => {
-  const skip = await httpSkip();
-  if (skip) return ctx.skip(skip);
-  for (const path of ["/api/partner/orders", "/api/partner/token", "/.well-known/jwks.json", "/api/auth/jwks"]) {
-    assert.equal((await http(path)).status, 404, path);
+test("a partner key reads only its own supplier's orders", async () => {
+  const { api } = await convexApi();
+  const t = await newBackend();
+  const keys = await seedPartners(t);
+  const alpha = await t.query(api.partners.ordersForKey, { key: keys["SUP-ALPHA"] });
+  assert.equal(alpha.partnerId, "SUP-ALPHA");
+  assert.equal(alpha.count, 1);
+  assert.ok(alpha.orders.every((o) => o.purchaseOrderId.includes("SUP-ALPHA")), "no other supplier's order leaks");
+});
+
+test("a forged JWT (alg:none / HS256-with-a-public-key) is not a valid key → null", async () => {
+  const { api } = await convexApi();
+  const t = await newBackend();
+  await seedPartners(t);
+  const claims = { iss: "https://realsec", sub: "SUP-ALPHA", scope: "orders:read", exp: Math.floor(Date.now() / 1000) + 3600 };
+  const { publicKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const pem = publicKey.export({ type: "spki", format: "pem" }).toString();
+  const head = `${b64({ alg: "HS256", typ: "JWT" })}.${b64(claims)}`;
+  const tokens = [
+    `${b64({ alg: "none", typ: "JWT" })}.${b64(claims)}.`, // alg:none
+    `${head}.${crypto.createHmac("sha256", pem).update(head).digest("base64url")}`, // HS256 w/ public key
+    "SUP-ALPHA", // raw supplier id as a guess
+    "",
+  ];
+  for (const tok of tokens) {
+    assert.equal(await t.query(api.partners.ordersForKey, { key: tok }), null, `forged token accepted: ${tok.slice(0, 16)}`);
   }
 });
 
-test("alg:none and HS256-with-the-public-key tokens are refused", async (ctx) => {
+test("a revoked key stops working", async () => {
+  const { api } = await convexApi();
+  const t = await newBackend();
+  const keys = await seedPartners(t);
+  await t.run(async (ctx) => {
+    const hash = crypto.createHash("sha256").update(keys["SUP-ALPHA"]).digest("hex");
+    const row = await ctx.db.query("partnerApiKeys").withIndex("byKeyHash", (q) => q.eq("keyHash", hash)).unique();
+    await ctx.db.patch(row._id, { revokedAt: Date.now() });
+  });
+  assert.equal(await t.query(api.partners.ordersForKey, { key: keys["SUP-ALPHA"] }), null);
+});
+
+test("issuing a partner key requires an admin", async () => {
+  const { api } = await convexApi();
+  const t = await newBackend();
+  const mallory = await signIn(t, "mallory@example.com");
+  await assert.rejects(mallory.action(api.partners.issueKey, { supplierId: "SUP-EVIL", label: "x" }), /Forbidden/);
+});
+
+test("the live route answers 401 to a missing or forged bearer, never 200", async (ctx) => {
   const skip = await httpSkip();
   if (skip) return ctx.skip(skip);
-  const tokens = await confusedTokens();
-  for (const jwt of tokens) {
-    for (const headers of [{ authorization: `Bearer ${jwt}` }, { cookie: `__session=${jwt}` }]) {
-      const res = await http("/api/admin/documents/invoice?order=ORD-001", { headers });
-      assert.ok([401, 403].includes(res.status), `confused token answered ${res.status}`);
-    }
+  const claims = { sub: "SUP-DEMO", exp: Math.floor(Date.now() / 1000) + 3600 };
+  const forged = `${b64({ alg: "none", typ: "JWT" })}.${b64(claims)}.`;
+  for (const headers of [{}, { authorization: `Bearer ${forged}` }, { authorization: "Bearer nope" }]) {
+    const res = await http("/api/partner/orders", { headers });
+    assert.equal(res.status, 401, `partner route answered ${res.status}`);
+    const body = await res.text();
+    assert.doesNotMatch(body, /purchaseOrderId|PO-/, "no orders leaked on a rejected request");
   }
-  if (tokens.length === 1) ctx.diagnostic("NEXT_PUBLIC_CLERK_FRONTEND_API_URL unset: only alg:none was tried");
 });

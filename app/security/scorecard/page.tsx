@@ -549,20 +549,30 @@ function Row({ c }: { c: Challenge }) {
             </div>
           </div>
         ) : (
-          <>
-            <div className="rounded border border-red-500/20 bg-red-500/5 p-3">
-              <div className="mb-1 font-semibold text-red-300">
+          <div>
+            <div className="mb-2 hidden grid-cols-2 gap-3 lg:grid">
+              <div className="text-[11px] font-semibold tracking-wide text-red-300 uppercase">
                 OopsSec — local vulnerable reference copy (never deployed)
               </div>
-              <p className="break-words text-slate-300">{(c as { ossProof?: string }).ossProof}</p>
-              <InspectionShots shots={(c as { inspection?: { oss?: Shot[] } }).inspection?.oss} n={c.n} tone="oss" />
+              <div className="text-[11px] font-semibold tracking-wide text-sky-300 uppercase">
+                RealSec — this app
+              </div>
             </div>
-            <div className="rounded border border-sky-500/20 bg-sky-500/5 p-3">
-              <div className="mb-1 font-semibold text-sky-300">RealSec · {c.rsResult}</div>
-              <p className="break-words text-slate-300">{(c as { rsProof?: string }).rsProof}</p>
-              <InspectionShots shots={(c as { inspection?: { rs?: Shot[] } }).inspection?.rs} n={c.n} tone="rs" />
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+              <div className="rounded border border-red-500/20 bg-red-500/5 p-3">
+                <div className="mb-1 font-semibold text-red-300 lg:hidden">
+                  OopsSec — local vulnerable reference copy (never deployed)
+                </div>
+                <p className="break-words text-slate-300">{(c as { ossProof?: string }).ossProof}</p>
+                <InspectionShots shots={(c as { inspection?: { oss?: Shot[] } }).inspection?.oss} n={c.n} tone="oss" />
+              </div>
+              <div className="rounded border border-sky-500/20 bg-sky-500/5 p-3">
+                <div className="mb-1 font-semibold text-sky-300">RealSec · {c.rsResult}</div>
+                <p className="break-words text-slate-300">{(c as { rsProof?: string }).rsProof}</p>
+                <InspectionShots shots={(c as { inspection?: { rs?: Shot[] } }).inspection?.rs} n={c.n} tone="rs" />
+              </div>
             </div>
-          </>
+          </div>
         )}
 
         <div className="text-slate-400">
