@@ -47,19 +47,6 @@ export async function ossLogin(context, baseUrl, email, { admin = false } = {}) 
 }
 
 /**
- * Operator-set an order's status directly in the local reference database, so a
- * cell can show a known starting state (e.g. ORD-003 reset to PENDING before a
- * CSRF demo). An operator UPDATE on the local SQLite reference — no exploit is
- * run against the app. Status is restricted to the app's five enum values.
- */
-export function ossSetOrderStatus(id, status) {
-  const valid = ["PENDING", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED"];
-  if (!valid.includes(status)) throw new Error(`ossSetOrderStatus: bad status ${status}`);
-  if (!/^[A-Za-z0-9-]+$/.test(id)) throw new Error(`ossSetOrderStatus: bad order id ${id}`);
-  execFileSync("sqlite3", [OSS_DB, `UPDATE orders SET status='${status}' WHERE id='${id}';`]);
-}
-
-/**
  * Delete the parity customer's orders from the local reference database so
  * every run starts from the same order history on both sides.
  */

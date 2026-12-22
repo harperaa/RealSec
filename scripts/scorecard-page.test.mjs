@@ -426,25 +426,6 @@ test("the mask also redacts secret VALUES: cracked passwords, signing secret, ca
   assert.ok(IN_PAGE_SCRUB.includes("LEAKS_DATA"), "the in-page scrub fails closed on the secret-value leak checks");
 });
 
-test("the public demo password shown on the login pages is masked in screenshots", () => {
-  // Both stores' /login render a demo-credentials box: "Password: <value>" in
-  // plain text. The value must be redacted like every other secret; the demo
-  // email identity and the bare "Password" form label stay readable.
-  const masked = maskScreenshotText("Email: alice@example.com\nPassword: hunter2demo"); // pragma: allowlist secret — synthetic demo value
-  assert.ok(!/hunter2demo/.test(masked), "demo password value is masked");
-  assert.ok(/\[demo password redacted\]/.test(masked), "a VISIBLE mask replaces the value");
-  assert.ok(masked.includes("alice@example.com"), "the demo email identity is kept");
-  assert.equal(maskScreenshotText("Enter your Password"), "Enter your Password", "a bare Password field label is untouched");
-  assert.equal(maskScreenshotText(masked), masked, "masking the demo password is idempotent");
-  // The in-page DOM scrub masks the bold value element and fails closed if the
-  // demo password survives into the screenshot.
-  assert.ok(
-    IN_PAGE_SCRUB.includes("isPwLabel") && IN_PAGE_SCRUB.includes("demo password redacted"),
-    "the in-page scrub masks the demo-box password value element",
-  );
-  assert.ok(IN_PAGE_SCRUB.includes("demoPwLeak"), "the in-page scrub fails closed if the demo password survives");
-});
-
 test("the capture masks the DOM before EVERY screenshot, fails closed, and shares one rule set", () => {
   const cap = fs.readFileSync(CAPTURE_PATH, "utf8");
   assert.ok(/from "\.\.\/security\/mask-flags\.mjs"/.test(cap), "capture imports the shared mask module");

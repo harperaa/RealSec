@@ -92,15 +92,6 @@ export const MASK_RULES = [
   ...SECRET_VALUE_RULES,
   // Labelled credential values in a rendered request/response or tool panel.
   ["([\"']?\\b(?:password|newPassword|secret|jwtSecret|signingSecret|resetToken|token)[\"']?\\s*[:=]\\s*[\"']?)(?![\\[$<]|\\$\\{)[^\"'\\s,}&<…]{2,}", "g", "$1[redacted]"],
-  // The demo-credentials box on the login pages (both stores) prints the public
-  // demo password as "Password: <value>" in plain text. Redact the value so the
-  // demo password is masked in committed evidence like every other secret. The
-  // DOM scrub below masks the `<b>` value in the live page (the two sit in
-  // separate text nodes there); this string rule covers any contiguous
-  // "Password: value" (the innerText leak-check and the unit test). The login
-  // form's own "Password" field label has no trailing colon+value, so it is
-  // never matched.
-  ["(\\bPassword:\\s*)(?!\\[|\\*)[^\\s<,;\"']{2,}", "g", "$1[demo password redacted]"],
   ["\\b\\d{1,3}(?:\\.\\d{1,3}){3}\\b", "g", "[ip redacted]"],
   ["::1\\b", "g", "[ip redacted]"],
   ["Mozilla\\/5\\.0[^\"\\\\<]*", "g", "[user-agent redacted]"],
@@ -148,18 +139,6 @@ export const IN_PAGE_SCRUB = `([RULES_DATA, LEAKS_DATA]) => {
   document
     .querySelectorAll("div.fixed.bottom-6.right-6, div.fixed.bottom-6.left-6, button.group.fixed, nextjs-portal, [data-nextjs-toast], [data-nextjs-dialog-overlay]")
     .forEach((el) => el.remove());
-  // Demo-credentials box (both login pages): "Password: <b>VALUE</b>". The label
-  // and the value sit in separate nodes, so mask the bold value element directly
-  // (no need to hardcode the demo password here). The email value is left as is
-  // (demo emails are allowed identities).
-  const isPwLabel = (el) => {
-    const prev = el.previousSibling;
-    const label = prev && prev.nodeType === 3 ? (prev.nodeValue || "") : "";
-    return /password\\s*:\\s*$/i.test(label);
-  };
-  document.querySelectorAll("b, strong").forEach((el) => {
-    if (isPwLabel(el) && !/redacted/i.test(el.textContent || "")) el.textContent = "[demo password redacted]";
-  });
   const RULES = RULES_DATA.map(([src, flags, rep]) => [new RegExp(src, flags), rep]);
   const apply = (s) => RULES.reduce((acc, [re, rep]) => acc.replace(re, rep), s);
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -177,9 +156,6 @@ export const IN_PAGE_SCRUB = `([RULES_DATA, LEAKS_DATA]) => {
   });
   const hay = document.documentElement.innerText + " " +
     [...document.querySelectorAll("input, textarea")].map((i) => i.value || "").join(" ");
-  const demoPwLeak = [...document.querySelectorAll("b, strong")].some(
-    (el) => isPwLabel(el) && !/redacted/i.test(el.textContent || ""),
-  );
   const leak =
     /OSS\\{/.test(hay) ||
     /T1NTe[A-Za-z0-9+/]{4,}={0,2}/.test(hay) ||
@@ -187,7 +163,6 @@ export const IN_PAGE_SCRUB = `([RULES_DATA, LEAKS_DATA]) => {
     /eyJ[A-Za-z0-9._-]{10,}/.test(hay) ||
     /\\b\\d{1,3}(?:\\.\\d{1,3}){3}\\b/.test(hay) ||
     /::1\\b/.test(hay) ||
-    demoPwLeak ||
     (LEAKS_DATA || []).some((src) => new RegExp(src).test(hay));
   return { ok: !leak, sample: leak ? hay.slice(0, 0) : "" };
 }`;
