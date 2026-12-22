@@ -14,10 +14,6 @@ import { OFFICIAL_VIDEO_ID } from "./stream";
 
 const img = (id: string) => `https://images.unsplash.com/${id}?q=80&w=500&auto=format&fit=crop`;
 
-/** DEV demo partner key (not a secret; only its hash is stored). */
-export const DEMO_PARTNER_KEY =
-  "rsk_live_6b1f0c7a4e9d2b85f3a16c0d7e4f928b5a3c1d0e8f7b6a594837261504f3e2d1";
-
 export const PRODUCTS = [
   ["Artisan Sourdough Bread", 5.49, "Handcrafted sourdough bread with a crispy crust and soft, tangy interior.", "photo-1509440159596-0249088772ff"],
   ["Fresh Avocado", 3.99, "Creamy, perfectly ripe avocados, great for salads and toast.", "photo-1523049673857-eb18f1d7b578"],
@@ -134,13 +130,25 @@ export const catalog = internalMutation({
       }
     }
 
-    // Demo Partner API data (SUP-DEMO): a few PARTNER_PORTAL purchase orders and
-    // one sandbox key, so the scorecard capture can show a partner reading its
-    // OWN orders. The key is a DEV demo credential (not a secret); only its
-    // SHA-256 is stored, matching the real issuance path (partners.issueKey).
+    return { products: ids.length };
+  },
+});
+
+/**
+ * DEV-only: seed one demo partner key + a few PARTNER_PORTAL orders so the
+ * scorecard capture can show a partner reading its OWN orders. Deliberately NOT
+ * part of seed:catalog — no partner credential is auto-registered on any
+ * deployment (prod included), and tests that seed the catalog stay free of
+ * partner data. The key is passed in (never a committed literal; the capture
+ * reads it from the DEMO_PARTNER_KEY env var) and only its SHA-256 is stored,
+ * matching the real issuance path (partners.issueKey). Idempotent.
+ */
+export const partnerDemo = internalMutation({
+  args: { key: v.string() },
+  handler: async (ctx, { key }) => {
     if ((await ctx.db.query("partnerApiKeys").first()) === null) {
       await ctx.db.insert("partnerApiKeys", {
-        keyHash: await sha256Hex(DEMO_PARTNER_KEY),
+        keyHash: await sha256Hex(key),
         supplierId: "SUP-DEMO",
         label: "Demo Partner (sandbox)",
         createdAt: Date.now(),
@@ -163,8 +171,7 @@ export const catalog = internalMutation({
         });
       }
     }
-
-    return { products: ids.length };
+    return { seeded: true };
   },
 });
 
