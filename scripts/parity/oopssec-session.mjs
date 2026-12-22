@@ -27,8 +27,25 @@ function saveState(state) {
   fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2), { mode: 0o600 });
 }
 
+// Seeded demo accounts shipped by the reference store's prisma/seed.ts. The
+// OopsSec writeups sign in with these (e.g. the CSRF writeup's ADMIN account),
+// so the admin dashboard lists the seeded orders. Use the known seeded password
+// and never sign up or re-promote — the role is already set by the seed.
+const SEEDED = {
+  // pragma: allowlist secret — seeded demo passwords, local OopsSec reference only
+  "admin@oss.com": "admin",
+  "alice@example.com": "iloveduck",
+  "bob@example.com": "qwerty",
+  "vis.bruta@example.com": "sunshine",
+};
+
 /** Sign up (once) and log in; returns the user object the OopsSec UI keeps in localStorage. */
 export async function ossLogin(context, baseUrl, email, { admin = false } = {}) {
+  if (SEEDED[email]) {
+    const res = await context.request.post(`${baseUrl}/api/auth/login`, { data: { email, password: SEEDED[email] } });
+    if (!res.ok()) throw new Error(`OopsSec login for seeded account failed (${res.status()})`);
+    return (await res.json()).user;
+  }
   const state = loadState();
   if (!state[email]) {
     const password = randomBytes(18).toString("base64url");
