@@ -531,7 +531,7 @@ const NOT_PRESENT = {
   },
   27: {
     oopssec: "OopsSec issued a reusable 'support access' login token that could be set/fixed and replayed to hijack another user's session (session fixation).",
-    realsec: "The support-access token feature was not ported. Sessions are Clerk-managed (rotated, httpOnly); there is no shareable login token to fixate. The Support Access tab remains only as a labelled placeholder explaining the removal (docs/parity/DEVIATIONS.md).",
+    realsec: "The support-access token feature was not ported. Sessions are Clerk-managed (rotated, httpOnly); there is no shareable login token to fixate, and the app exposes no endpoint that mints a session for another user. The Support Access tab remains only as a labelled placeholder explaining the removal (docs/parity/DEVIATIONS.md). The one sanctioned way to act as another user is Clerk's built-in operator impersonation — available only to holders of Clerk Dashboard access or the secret key (no in-app user, not even an app admin, can trigger it), audited via the session's `act` actor claim, and time-limited (10-min idle, 30-min max) and revocable. That is a controlled, attributable support capability for the app operator — categorically unlike OopsSec's forgeable, replayable client-side token that any user could fixate onto a victim.",
     check: "Verified against the running app: POST /api/user/support-access → 404 (route absent). Grep of convex/ and app/api/: no support-access / support-token / login-token code anywhere.",
   },
   28: {
