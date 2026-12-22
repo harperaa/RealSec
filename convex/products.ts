@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { action, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { fail, publicProduct, requireAdmin, requireAdminQuery } from "./lib/store";
 import { isCurrentUserAdmin } from "./users";
 
@@ -77,11 +78,13 @@ export const generateImageUploadUrl = mutation({
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 // scorecard:start products-setimage
-// Malicious-upload defence: an upload is accepted only if its MAGIC BYTES are a
-// real raster image (JPEG/PNG/GIF/WebP), not by the client-declared MIME type.
-// SVG is deliberately not in the allow-list, so a scripted SVG is rejected
-// (setImage is admin-only and deletes the stored blob before failing).
-/** Identify an image by its magic bytes. SVG is deliberately not accepted. */
+// Malicious-upload defence: a raster upload is accepted only if its MAGIC BYTES
+// are a real image (JPEG/PNG/GIF/WebP), never by the client-declared MIME type.
+// SVG has no magic bytes (it is text), so it is handled separately: it is
+// accepted, but only after DOMPurify strips every active construct from it (see
+// setImage below), so the stored file renders as a drawing and can never run a
+// script. setImage is admin-only and deletes the stored blob before failing.
+/** Identify a raster image by its magic bytes. SVG is handled separately. */
 function sniffImageType(b: Uint8Array): string | null {
   if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
   if (
@@ -104,9 +107,11 @@ function sniffImageType(b: Uint8Array): string | null {
 // scorecard:end products-setimage
 
 /**
- * Admin: attach an uploaded file to a product after verifying it really is a
- * JPEG/PNG/GIF/WebP by its bytes (not the client-declared MIME type) and is at
- * most 5 MB. Anything else is deleted from storage and rejected.
+ * Admin: attach an uploaded file to a product. A raster upload is accepted only
+ * when its bytes really are a JPEG/PNG/GIF/WebP (not the client-declared MIME
+ * type); an SVG is accepted but first sanitised into an inert image (scripts and
+ * event handlers stripped). The upload is capped at 5 MB, and anything that is
+ * neither a valid raster image nor a usable SVG is deleted and rejected.
  */
 export const setImage = action({
   args: { productId: v.string(), storageId: v.id("_storage") },
@@ -124,11 +129,18 @@ export const setImage = action({
       fail("File size exceeds 5MB limit");
     }
     const head = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
-    if (!sniffImageType(head)) {
-      await ctx.storage.delete(storageId);
-      fail("Invalid file type. Allowed types: JPEG, PNG, GIF, WebP");
+    if (sniffImageType(head)) {
+      // A real raster image: attach the uploaded bytes unchanged.
+      return await ctx.runMutation(internal.products.attachImage, { productId, storageId });
     }
-    return await ctx.runMutation(internal.products.attachImage, { productId, storageId });
+    // Not a raster image. Treat it as a candidate SVG: sanitise it into an inert
+    // drawing (DOMPurify, Node runtime). A usable SVG comes back as a fresh,
+    // script-free blob; anything else returns null and is already deleted.
+    const cleanId = await ctx.runAction(internal.productsNode.sanitizeSvgUpload, { storageId });
+    if (!cleanId) {
+      fail("Invalid file type. Allowed types: JPEG, PNG, GIF, WebP, SVG");
+    }
+    return await ctx.runMutation(internal.products.attachImage, { productId, storageId: cleanId as Id<"_storage"> });
   },
 });
 

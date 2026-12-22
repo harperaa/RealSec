@@ -22,6 +22,7 @@ import type * as orders from "../orders.js";
 import type * as paymentAttemptTypes from "../paymentAttemptTypes.js";
 import type * as paymentAttempts from "../paymentAttempts.js";
 import type * as products from "../products.js";
+import type * as productsNode from "../productsNode.js";
 import type * as profile from "../profile.js";
 import type * as reviews from "../reviews.js";
 import type * as security from "../security.js";
@@ -54,6 +55,7 @@ declare const fullApi: ApiFromModules<{
   paymentAttemptTypes: typeof paymentAttemptTypes;
   paymentAttempts: typeof paymentAttempts;
   products: typeof products;
+  productsNode: typeof productsNode;
   profile: typeof profile;
   reviews: typeof reviews;
   security: typeof security;

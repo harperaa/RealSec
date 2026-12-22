@@ -21,7 +21,7 @@ queries are side-effect-free and cannot write; a denying mutation throws and rol
 (so an in-mutation log would roll back too); and a request to a route that does not exist 404s before any
 security middleware runs.
 
-## Logging gaps (33 rows; 11 judged worth logging)
+## Logging gaps (33 rows; 10 judged worth logging)
 
 | # | Challenge | Why no event is recorded | Recommendation | Worth logging? |
 |---|---|---|---|---|
@@ -47,7 +47,7 @@ security middleware runs.
 | 20 | Product search SQL injection | The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event. | Low value — these outcomes are indistinguishable from an honest typo or a no-op; logging them would be noise. | No |
 | 21 | X-Forwarded-For SQL injection | The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event. | Low value — these outcomes are indistinguishable from an honest typo or a no-op; logging them would be noise. | No |
 | 22 | Second-order SQL injection (stored review author) | RealSec refuses this inside a read-only Convex query (it returns not-found / Unauthorized / Forbidden). A Convex query is side-effect-free and cannot write to the securityEvents table, so no event is emitted by design. | Worth logging — access-control denials and admin-function probes aid enumeration detection — but it must be emitted outside the query (a thin wrapper or scheduled logger), since a query cannot write. | Yes |
-| 23 | Malicious file upload (SVG stored XSS) | RealSec refuses this inside a read-only Convex query (it returns not-found / Unauthorized / Forbidden). A Convex query is side-effect-free and cannot write to the securityEvents table, so no event is emitted by design. | Worth logging — access-control denials and admin-function probes aid enumeration detection — but it must be emitted outside the query (a thin wrapper or scheduled logger), since a query cannot write. | Yes |
+| 23 | Malicious file upload (SVG stored XSS) | The payload is rejected by the Convex argument validator before the handler runs, or accepted and matched / stored as inert data. There is no exploit and no handler hook that would record a security event. | Low value — these outcomes are indistinguishable from an honest typo or a no-op; logging them would be noise. | No |
 | 24 | XXE (supplier order import) | RealSec refuses this inside a Convex mutation that throws a ConvexError, which rolls the transaction back; a log written inside that mutation would roll back with it. No event is emitted. | Worth logging — the rate-limit / brute-force trips especially — but it must be emitted after the rollback (a scheduled logger or the HTTP-layer middleware), not inside the mutation. | Yes |
 | 25 | Weak JWT secret (forge an ADMIN session token) | RealSec refuses this inside a read-only Convex query (it returns not-found / Unauthorized / Forbidden). A Convex query is side-effect-free and cannot write to the securityEvents table, so no event is emitted by design. | Worth logging — access-control denials and admin-function probes aid enumeration detection — but it must be emitted outside the query (a thin wrapper or scheduled logger), since a query cannot write. | Yes |
 | 26 | Brute force (no rate limiting on login) | RealSec refuses this inside a Convex mutation that throws a ConvexError, which rolls the transaction back; a log written inside that mutation would roll back with it. No event is emitted. | Worth logging — the rate-limit / brute-force trips especially — but it must be emitted after the rollback (a scheduled logger or the HTTP-layer middleware), not inside the mutation. | Yes |
@@ -61,7 +61,7 @@ security middleware runs.
 
 ## Recommendation summary
 
-The 11 rows marked **Yes** are access-control denials and privileged-function / rate-limit
+The 10 rows marked **Yes** are access-control denials and privileged-function / rate-limit
 trips (IDOR/BOLA/BFLA, forged-token and admin-function probes, the gift-card brute-force throttle). They are
 worth recording for detection, but — because Convex queries cannot write and denying mutations roll back —
 each must be emitted **outside** the denying function: a thin logging wrapper, a scheduled logger, or at the
