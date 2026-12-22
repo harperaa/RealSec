@@ -7,8 +7,9 @@ import sanitizeHtml from "sanitize-html";
 // SVG is accepted as a product image, but only as an inert drawing. An
 // allow-list sanitiser (sanitize-html) keeps the presentation elements and
 // attributes that draw the picture and drops everything else — so <script>,
-// <foreignObject>, every on* event handler and any javascript:/non-http URL are
-// removed by default, because they are simply not on the list. Tag and
+// <foreignObject>, <style>/style=, and every on* event handler are removed by
+// default, because they are simply not on the list. References (href and url())
+// may only point inside the same document, so the picture cannot load anything. Tag and
 // attribute casing is preserved so camel-cased SVG names (viewBox,
 // linearGradient, …) still render.
 const SVG_TAGS = [
@@ -31,10 +32,20 @@ const SVG_ATTRS = [
   "stroke-linecap", "stroke-linejoin", "stroke-dasharray", "stroke-dashoffset",
   "stroke-opacity", "stroke-miterlimit", "opacity", "color",
   "font-size", "font-family", "font-weight", "font-style", "text-anchor",
-  "dominant-baseline", "letter-spacing", "class", "id", "style",
+  "dominant-baseline", "letter-spacing", "class", "id",
   "clip-path", "mask", "filter", "stop-color", "stop-opacity",
   "href", "xlink:href",
 ];
+
+/** Keep href/xlink:href only as "#id", and drop any attribute with a non-local url(). */
+function localRefsOnly(attribs: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(attribs).filter(([name, value]) => {
+      if (name === "href" || name === "xlink:href") return /^#[\w-]+$/.test(value.trim());
+      return !/url\(/i.test(value) || /^url\(\s*#[\w-]+\s*\)$/i.test(value.trim());
+    }),
+  );
+}
 
 // scorecard:start products-svg-sanitize
 /**
@@ -54,11 +65,10 @@ export const sanitizeSvgUpload = internalAction({
     const clean = sanitizeHtml(raw, {
       allowedTags: SVG_TAGS,
       allowedAttributes: { "*": SVG_ATTRS },
-      // href/xlink:href may only point at http(s), a data: image, or a same-doc
-      // fragment (#id). javascript: and other schemes are dropped.
-      allowedSchemes: ["http", "https", "data"],
-      allowedSchemesByTag: {},
+      // No URL scheme is allowed: a reference may only be a same-document "#id".
+      allowedSchemes: [],
       allowProtocolRelative: false,
+      transformTags: { "*": (tagName, attribs) => ({ tagName, attribs: localRefsOnly(attribs) }) },
       // Preserve SVG's camel-cased tag and attribute names so the picture still
       // renders; the allow-list is the safety boundary, not the casing.
       parser: { lowerCaseTags: false, lowerCaseAttributeNames: false },

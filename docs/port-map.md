@@ -39,7 +39,7 @@ Shared controls referenced below:
 | Login / signup / password reset | `app/login/`, `app/signup/` (Clerk custom flows) | Clerk: bcrypt-class hashing, breach checks, lockout, verified email, same-origin redirects only |
 | Profile (display name, bio, address, data export) | `app/profile/`, `convex/profile.ts` | Allow-listed fields, length limits, bio rendered as text, export of a fixed field list, no debug payload |
 | Admin dashboard (orders, products, reviews, analytics, suppliers, stream) | `app/admin/**`, `convex/*` admin functions | `requireAdmin*` in every Convex function; UI gating is cosmetic only |
-| Product image upload | admin products page, `convex/products.ts` `generateImageUploadUrl` / `setImage` | Admin only; magic-byte sniffing for JPEG/PNG/GIF/WebP (no SVG); 5 MB cap; rendered via `<img>` |
+| Product image upload | admin products page, `convex/products.ts` `generateImageUploadUrl` / `setImage` | Admin only; magic-byte sniffing for JPEG/PNG/GIF/WebP; SVG sanitised to an inert image (`convex/productsNode.ts`); 5 MB cap; rendered via `<img>` |
 | Supplier order import (XML) | admin suppliers page, `convex/suppliers.ts` | Non-resolving parser: DOCTYPE/entities/PIs rejected, 10 KB cap, fixed fields |
 | Visitor analytics | `app/api/tracking/route.ts`, `convex/analytics.ts` | CSRF + rate limit; IP from `clientIp`; Convex write gated by server-only `SECURITY_LOG_KEY` |
 | OopsSec Live (stream) | `app/live/`, `convex/stream.ts` | Admin-only update; stream key never returned in full |
@@ -74,7 +74,7 @@ the news feed. The footer's CTF links are kept for visual parity and return
 | 14 | Insecure password reset | `app/login/` (forgot password) | Clerk email-code reset |
 | 15 | Insecure randomness (gift cards) | `convex/giftCards.ts` `create` | `crypto.getRandomValues`; codes hashed; code shown once to the buyer |
 | 16 | JWT algorithm confusion (partner API) | not ported | Partner JWT API not ported; Clerk/Convex verify RS256 with pinned JWKS |
-| 17 | Malicious file upload (SVG XSS) | `convex/products.ts` `setImage` | Admin only; magic-byte allow-list without SVG; served from Convex storage via `<img>` |
+| 17 | Malicious file upload (SVG XSS) | `convex/products.ts` `setImage` | Admin only; magic-byte allow-list; SVG accepted only after allow-list sanitising (scripts, handlers and external references removed); served from Convex storage via `<img>` |
 | 18 | Mass assignment (signup role) | `app/signup/`, `convex/security.ts` | Clerk signup takes no role; admin derived from verified `ADMIN_EMAIL` |
 | 19 | Malicious MCP server (AI assistant) | `app/api/ai-assistant/route.ts` | No user-supplied MCP URL, no tools |
 | 20 | Next.js middleware bypass (CVE-2025-29927) | `package.json` (Next 16), Convex authz | Patched Next.js; authorization enforced in Convex, not only in `proxy.ts` |

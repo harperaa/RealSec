@@ -134,7 +134,7 @@ export const setImage = action({
       return await ctx.runMutation(internal.products.attachImage, { productId, storageId });
     }
     // Not a raster image. Treat it as a candidate SVG: sanitise it into an inert
-    // drawing (DOMPurify, Node runtime). A usable SVG comes back as a fresh,
+    // drawing (sanitize-html, Node runtime). A usable SVG comes back as a fresh,
     // script-free blob; anything else returns null and is already deleted.
     const cleanId = await ctx.runAction(internal.productsNode.sanitizeSvgUpload, { storageId });
     if (!cleanId) {
