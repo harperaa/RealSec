@@ -176,6 +176,7 @@ injection risks, secrets exposure, and dependency vulnerabilities.
 - Never hardcode env vars — use `.env.local` (gitignored) for local dev
 - `.env.example` documents required vars without values — keep it updated
 - `npm audit` runs in CI but also run locally before a PR if you added packages
+- **Never commit or push security reports, findings artifacts, or context reports to a public repo.** The assessment's `security_reports/`, `security_context/`, and `.deepsec/` are gitignored — keep them that way, never force-add them, and never paste their contents into commits, PRs, issues, or comments. They map the app's attack surface and stay local. When merging assessment fixes, stage only the specific code-fix files (never `git add -A`).
 
 ---
 
