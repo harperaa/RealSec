@@ -83,7 +83,7 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 // SVG has no magic bytes (it is text), so it is handled separately: it is
 // accepted, but only after DOMPurify strips every active construct from it (see
 // setImage below), so the stored file renders as a drawing and can never run a
-// script. setImage is admin-only and deletes the stored blob before failing.
+// script. setImage is admin-only; an admin upload that fails these checks is deleted.
 /** Identify a raster image by its magic bytes. SVG is handled separately. */
 function sniffImageType(b: Uint8Array): string | null {
   if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
@@ -118,10 +118,7 @@ export const setImage = action({
   handler: async (ctx, { productId, storageId }): Promise<{ message: string; imageUrl: string; productName: string }> => {
     const isAdmin =
       (await ctx.auth.getUserIdentity()) !== null && (await ctx.runQuery(internal.products.callerIsAdmin, {}));
-    if (!isAdmin) {
-      await ctx.storage.delete(storageId);
-      fail("Forbidden");
-    }
+    if (!isAdmin) fail("Forbidden");
     const blob = await ctx.storage.get(storageId);
     if (!blob) fail("No image file provided");
     if (blob.size > MAX_IMAGE_BYTES) {

@@ -7,7 +7,7 @@ consent, which can't run headlessly. **You do this once:**
 
 > Open `/login` (locally `http://localhost:3210/login`, or the Vercel dev
 > preview), click **"Continue with Google"**, and sign in with
-> **harperaa@gmail.com**. You should land back on the site signed in, and —
+> **admin@example.com**. You should land back on the site signed in, and —
 > because `ADMIN_EMAIL` includes your address — with the **ADMIN** badge and
 > access to `/admin`, `/dashboard/security` and `/monitoring/siem`.
 
