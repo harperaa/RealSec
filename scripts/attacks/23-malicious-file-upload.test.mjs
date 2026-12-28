@@ -83,7 +83,7 @@ test("a non-admin cannot replace product images or delete the file", async () =>
   const storageId = await store(t, PNG, "image/png");
   for (const caller of [customer, t]) {
     await rejects(caller.action(api.products.setImage, { productId, storageId }), "Forbidden");
-    assert.ok(await t.run((ctx) => ctx.storage.get(storageId)), "the file is untouched");
+    assert.ok(await t.run(async (ctx) => (await ctx.storage.get(storageId)) !== null), "the file is untouched");
   }
 });
 
