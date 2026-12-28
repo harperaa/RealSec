@@ -90,7 +90,8 @@ jobs:
     needs: [test]
     runs-on: ubuntu-latest
     env:
-      DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+      # Only whether the token exists; the token itself goes to the steps that use it.
+      HAS_DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -139,16 +140,18 @@ jobs:
       # Doppler — the build will type-check and may fail to bundle if it
       # references missing env vars; that's expected for legacy mode.
       - name: Install Doppler CLI
-        if: github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && env.DOPPLER_TOKEN != ''
+        if: github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && env.HAS_DOPPLER_TOKEN == 'true'
         # Pinned to a full commit SHA, not a tag. A tag is mutable: whoever
         # controls the action repo can repoint v3 at new code, which is the same
         # class of compromise as a poisoned npm package. Bump deliberately.
         uses: dopplerhq/cli-action@014df23b1329b615816a38eb5f473bb9000700b1 # v3
       - name: Build (Doppler)
-        if: github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && env.DOPPLER_TOKEN != ''
+        if: github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && env.HAS_DOPPLER_TOKEN == 'true'
+        env:
+          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
         run: doppler run -- npm run build
       - name: Build (legacy)
-        if: github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && env.DOPPLER_TOKEN == ''
+        if: github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && env.HAS_DOPPLER_TOKEN != 'true'
         run: npm run build
 
   # ■■ Job 4b: Attack suite (one test per OopsSec challenge) ■■■■■■■■■■■
@@ -163,7 +166,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+      # Only whether the token exists; the token itself goes to the steps that use it.
+      HAS_DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN != '' }}
       # Same rule as the build job: Dependabot and cross-repo PRs cannot read secrets.
       SECRETS_READABLE: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     steps:
@@ -180,32 +184,39 @@ jobs:
         run: npm run test:attacks
 
       - name: Note — HTTP-level attack tests skipped (no DOPPLER_TOKEN)
-        if: env.SECRETS_READABLE != 'true' || env.DOPPLER_TOKEN == ''
+        if: env.SECRETS_READABLE != 'true' || env.HAS_DOPPLER_TOKEN != 'true'
         run: |
           echo "::notice title=HTTP attack tests skipped::No DOPPLER_TOKEN is readable in this run, so no app can be"
           echo "::notice::started. The Convex- and source-level attack tests above ran; the 26 HTTP-level tests did not."
 
       - name: Install Doppler CLI
-        if: env.SECRETS_READABLE == 'true' && env.DOPPLER_TOKEN != ''
+        if: env.SECRETS_READABLE == 'true' && env.HAS_DOPPLER_TOKEN == 'true'
         uses: dopplerhq/cli-action@014df23b1329b615816a38eb5f473bb9000700b1 # v3
       - name: Build
-        if: env.SECRETS_READABLE == 'true' && env.DOPPLER_TOKEN != ''
+        if: env.SECRETS_READABLE == 'true' && env.HAS_DOPPLER_TOKEN == 'true'
+        env:
+          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
         run: doppler run -- npm run build
       - name: Start RealSec on localhost:3210
-        if: env.SECRETS_READABLE == 'true' && env.DOPPLER_TOKEN != ''
+        if: env.SECRETS_READABLE == 'true' && env.HAS_DOPPLER_TOKEN == 'true'
+        env:
+          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
         run: |
           nohup doppler run -- npx next start -H localhost -p 3210 > next-start.log 2>&1 &
           node scripts/parity/wait-ready.mjs http://localhost:3210/ 120
       - name: Attack suite, all levels (HTTP tests must run)
-        if: env.SECRETS_READABLE == 'true' && env.DOPPLER_TOKEN != ''
+        if: env.SECRETS_READABLE == 'true' && env.HAS_DOPPLER_TOKEN == 'true'
         env:
+          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
           ATTACKS_REQUIRE_HTTP: '1'
         run: doppler run -- npm run test:attacks
       - name: Leak hunt (source, build output, live error responses)
-        if: env.SECRETS_READABLE == 'true' && env.DOPPLER_TOKEN != ''
+        if: env.SECRETS_READABLE == 'true' && env.HAS_DOPPLER_TOKEN == 'true'
+        env:
+          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
         run: doppler run -- node scripts/security/leak-hunt.mjs --http
       - name: Server log on failure
-        if: failure() && env.SECRETS_READABLE == 'true' && env.DOPPLER_TOKEN != ''
+        if: failure() && env.SECRETS_READABLE == 'true' && env.HAS_DOPPLER_TOKEN == 'true'
         run: tail -n 100 next-start.log || true
 
   # ■■ Job 5: Semgrep static analysis (runs immediately, in parallel) ■■
