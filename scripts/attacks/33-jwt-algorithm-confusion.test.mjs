@@ -82,6 +82,24 @@ test("a revoked key stops working", async () => {
   assert.equal(await t.query(api.partners.ordersForKey, { key: keys["SUP-ALPHA"] }), null);
 });
 
+test("re-seeding with a new demo key revokes the old demo key only", async () => {
+  const { api, internal } = await convexApi();
+  const t = await newBackend();
+  const admin = await signIn(t, ADMIN_EMAIL);
+  const issued = (await admin.action(api.partners.issueKey, { supplierId: "SUP-DEMO", label: "Issued" })).key;
+  const [first, second] = [crypto.randomUUID(), crypto.randomUUID()];
+  const works = async (key) => (await t.query(api.partners.ordersForKey, { key })) !== null;
+
+  await t.mutation(internal.seed.partnerDemo, { key: first });
+  await t.mutation(internal.seed.partnerDemo, { key: first });
+  assert.equal(await works(first), true, "re-seeding with the same key keeps it");
+
+  await t.mutation(internal.seed.partnerDemo, { key: second });
+  assert.equal(await works(first), false, "the old demo key is revoked");
+  assert.equal(await works(second), true, "the new demo key works");
+  assert.equal(await works(issued), true, "an admin-issued key is untouched");
+});
+
 test("issuing a partner key requires an admin", async () => {
   const { api } = await convexApi();
   const t = await newBackend();

@@ -141,18 +141,23 @@ export const catalog = internalMutation({
  * deployment (prod included), and tests that seed the catalog stay free of
  * partner data. The key is passed in (never a committed literal; the capture
  * reads it from the DEMO_PARTNER_KEY env var) and only its SHA-256 is stored,
- * matching the real issuance path (partners.issueKey). Idempotent.
+ * matching the real issuance path (partners.issueKey). Idempotent for the same
+ * key; a different key revokes the previous demo key (never an admin-issued one).
  */
 export const partnerDemo = internalMutation({
   args: { key: v.string() },
   handler: async (ctx, { key }) => {
-    if ((await ctx.db.query("partnerApiKeys").first()) === null) {
-      await ctx.db.insert("partnerApiKeys", {
-        keyHash: await sha256Hex(key),
-        supplierId: "SUP-DEMO",
-        label: "Demo Partner (sandbox)",
-        createdAt: Date.now(),
-      });
+    if (!key.trim()) throw new Error("DEMO_PARTNER_KEY is empty");
+    const keyHash = await sha256Hex(key);
+    const label = "Demo Partner (sandbox)";
+    const demoKeys = (
+      await ctx.db.query("partnerApiKeys").withIndex("bySupplier", (q) => q.eq("supplierId", "SUP-DEMO")).collect()
+    ).filter((row) => row.label === label);
+    for (const row of demoKeys) {
+      if (row.keyHash !== keyHash && row.revokedAt === undefined) await ctx.db.patch(row._id, { revokedAt: Date.now() });
+    }
+    if (!demoKeys.some((row) => row.keyHash === keyHash)) {
+      await ctx.db.insert("partnerApiKeys", { keyHash, supplierId: "SUP-DEMO", label, createdAt: Date.now() });
     }
     const hasPartnerOrders = (
       await ctx.db.query("supplierOrders").withIndex("byChannel", (q) => q.eq("channel", "PARTNER_PORTAL")).take(1)
