@@ -55,7 +55,7 @@ email/password fields) that calls `signIn.authenticateWithRedirect({ strategy:
 `/sso-callback` route (`AuthenticateWithRedirectCallback`) completes the flow. It
 is also available on Clerk's hosted sign-in page (the account portal protected
 routes redirect to). Google returns a verified email, so signing in as
-`harperaa@gmail.com` lands with **admin** access, granted server-side by
+`admin@example.com` lands with **admin** access, granted server-side by
 `ADMIN_EMAIL` exactly like email/password admin sign-in — which keeps working
 unchanged. There is **no app-side MFA**: any MFA stays on the Google account.
 Adding the button shifts `/login` and `/signup` layout versus OopsSec (which has
@@ -64,7 +64,7 @@ no social login), an intentional deviation recorded in
 
 **Owner step to complete a real Google sign-in.** The headless tooling cannot
 drive Google's consent screen, so verify it manually: in a fresh browser open
-`/login`, click **Continue with Google**, and sign in as `harperaa@gmail.com`.
+`/login`, click **Continue with Google**, and sign in as `admin@example.com`.
 You should land signed in (admin) and be able to open `/monitoring/siem`. If the
 button returns to `/login` with an error instead, the dev instance's Google
 connection needs credentials: Clerk dashboard → **(dev instance) → User &
