@@ -75,13 +75,16 @@ test("anything that is neither a raster image nor an SVG is rejected and deleted
   }
 });
 
-test("a customer cannot replace product images", async () => {
+test("a non-admin cannot replace product images or delete the file", async () => {
   const { api } = await convexApi();
   const t = await newBackend();
   const customer = await signIn(t, "mallory@example.com");
+  const productId = await firstProductId(t);
   const storageId = await store(t, PNG, "image/png");
-  await rejects(customer.action(api.products.setImage, { productId: await firstProductId(t), storageId }), "Forbidden");
-  assert.equal(await t.run((ctx) => ctx.storage.get(storageId)), null);
+  for (const caller of [customer, t]) {
+    await rejects(caller.action(api.products.setImage, { productId, storageId }), "Forbidden");
+    assert.ok(await t.run((ctx) => ctx.storage.get(storageId)), "the file is untouched");
+  }
 });
 
 test("oversized files are rejected", async () => {
