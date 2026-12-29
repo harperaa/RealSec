@@ -5008,13 +5008,13 @@
         "rs": [
           {
             "src": "/security/scorecard/38-rs-inspect-1.jpg",
-            "caption": "RealSec: next ^16.4.6 / react ^19.2.8 — patched against React2Shell."
+            "caption": "RealSec: next ^16.5.3 / react ^19.2.8 — patched against React2Shell."
           }
         ]
       },
       "controlSnippet": {
         "shown": true,
-        "code": "    \"next\": \"^16.4.6\",\n    \"react\": \"^19.2.8\",\n    \"react-dom\": \"^19.2.8\",",
+        "code": "    \"next\": \"^16.5.3\",\n    \"react\": \"^19.2.8\",\n    \"react-dom\": \"^19.2.8\",",
         "file": "package.json",
         "lineStart": 69,
         "lineEnd": 76,
