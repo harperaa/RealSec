@@ -24,9 +24,28 @@ export const savePaymentAttempt = internalMutation({
       .withIndex("byPaymentId", (q) => q.eq("payment_id", paymentAttemptData.payment_id))
       .unique();
     
+    // Webhooks can arrive out of order: ignore an update older than the stored one,
+    // and one with the same timestamp that would undo a paid status.
+    if (
+      existingPaymentAttempt &&
+      (paymentAttemptData.updated_at < existingPaymentAttempt.updated_at ||
+        (paymentAttemptData.updated_at === existingPaymentAttempt.updated_at &&
+          existingPaymentAttempt.status === "paid" &&
+          paymentAttemptData.status !== "paid"))
+    ) {
+      // The user may have been created since the stored update: still link them.
+      if (user && !existingPaymentAttempt.userId) {
+        await ctx.db.patch(existingPaymentAttempt._id, { userId: user._id });
+      }
+      return null;
+    }
+
     const paymentAttemptRecord = {
       ...paymentAttemptData,
       userId: user?._id, // Link to our users table if user exists
+      // A paid attempt carries no failure details. An explicit undefined removes
+      // the field on patch; a missing key would keep the earlier value.
+      ...(paymentAttemptData.status === "paid" && { failed_at: undefined, failed_reason: undefined }),
     };
     
     if (existingPaymentAttempt) {
