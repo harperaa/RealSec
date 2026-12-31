@@ -91,6 +91,21 @@ test("data that does not match the validator is refused and nothing is stored", 
   assert.deepEqual(await stored(), []);
 });
 
+test("an attempt is stored with whichever card fields the provider sends", async () => {
+  for (const [sent, expected] of [
+    [{}, {}],
+    [{ card_type: null, last4: null }, {}],
+    [{ card_type: "visa" }, { card_type: "visa" }],
+    [{ card_type: "visa", last4: "4242" }, { card_type: "visa", last4: "4242" }],
+  ]) {
+    const { save, stored } = await backend();
+    await save({ ...PAID, payment_source: sent });
+    const [row] = await stored();
+    assert.equal(row.status, "paid");
+    assert.deepEqual(row.payment_source, expected);
+  }
+});
+
 test("a retry that succeeds clears the earlier failure from the row", async () => {
   const { save, stored } = await backend();
   await save(FAILED);
@@ -99,6 +114,44 @@ test("a retry that succeeds clears the earlier failure from the row", async () =
   assert.equal(row.status, "paid");
   assert.equal(row.failed_at, undefined);
   assert.equal(row.failed_reason, undefined);
+});
+
+test("a paid attempt that later fails keeps no paid date", async () => {
+  const { save, stored } = await backend();
+  await save(PAID);
+  await save({ ...FAILED, updated_at: PAID.updated_at + 1 });
+  const [row] = await stored();
+  assert.equal(row.status, "failed");
+  assert.equal(row.paid_at, undefined);
+  assert.equal(row.failed_at, FAILED.failed_at);
+  assert.deepEqual(row.failed_reason, FAILED.failed_reason);
+});
+
+test("a failed attempt that is pending again keeps no failure details", async () => {
+  const { save, stored } = await backend();
+  await save(FAILED);
+  await save({ status: "pending", updated_at: FAILED.updated_at + 1 });
+  const [row] = await stored();
+  assert.equal(row.status, "pending");
+  assert.equal(row.failed_at, undefined);
+  assert.equal(row.failed_reason, undefined);
+});
+
+test("a newer update with the same status that omits its details does not erase them", async () => {
+  const paid = await backend();
+  await paid.save(PAID);
+  await paid.save({ status: "paid", updated_at: PAID.updated_at + 1 });
+  const [paidRow] = await paid.stored();
+  assert.equal(paidRow.updated_at, PAID.updated_at + 1);
+  assert.equal(paidRow.paid_at, PAID.paid_at);
+
+  const failed = await backend();
+  await failed.save(FAILED);
+  await failed.save({ status: "failed", updated_at: FAILED.updated_at + 1 });
+  const [failedRow] = await failed.stored();
+  assert.equal(failedRow.updated_at, FAILED.updated_at + 1);
+  assert.equal(failedRow.failed_at, FAILED.failed_at);
+  assert.deepEqual(failedRow.failed_reason, FAILED.failed_reason);
 });
 
 test("an older update delivered late does not overwrite a newer one", async () => {
@@ -132,6 +185,25 @@ test("with equal timestamps a paid attempt stays paid, whichever update arrives 
   assert.equal(row.failed_reason, undefined);
 });
 
+test("with equal timestamps a failed attempt is not put back to pending, whichever update arrives last", async () => {
+  const pending = { status: "pending", updated_at: FAILED.updated_at };
+
+  const late = await backend();
+  await late.save(FAILED);
+  const before = await late.stored();
+  await late.save(pending);
+  assert.deepEqual(await late.stored(), before, "failed then pending");
+  assert.equal(before[0].status, "failed");
+  assert.deepEqual(before[0].failed_reason, FAILED.failed_reason);
+
+  const inOrder = await backend();
+  await inOrder.save(pending);
+  await inOrder.save(FAILED);
+  const [row] = await inOrder.stored();
+  assert.equal(row.status, "failed");
+  assert.deepEqual(row.failed_reason, FAILED.failed_reason);
+});
+
 test("an ignored older update still links a user created after the newer one, and changes nothing else", async () => {
   const { t, save, stored } = await backend({ withUser: false });
   await save(PAID);
@@ -142,6 +214,16 @@ test("an ignored older update still links a user created after the newer one, an
   const user = await t.run((ctx) => ctx.db.query("users").first());
   await save(FAILED);
   assert.deepEqual(await stored(), [{ ...before, userId: user._id }]);
+});
+
+test("an ignored update naming a different payer links nobody and changes nothing", async () => {
+  const { save, stored } = await backend(); // ada has a users row, bob does not
+  await save({ ...PAID, payer: { ...attempt().payer, email: "bob@example.com", user_id: "user_bob_example_com" } });
+  const before = await stored();
+  assert.equal(before[0].userId, undefined);
+
+  await save(FAILED);
+  assert.deepEqual(await stored(), before);
 });
 
 test("the same paid update delivered twice stores the same row as delivering it once", async () => {

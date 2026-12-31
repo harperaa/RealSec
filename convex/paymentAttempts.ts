@@ -25,16 +25,22 @@ export const savePaymentAttempt = internalMutation({
       .unique();
     
     // Webhooks can arrive out of order: ignore an update older than the stored one,
-    // and one with the same timestamp that would undo a paid status.
+    // and one with the same timestamp that would undo a paid status or put a
+    // failed one back to pending.
     if (
       existingPaymentAttempt &&
       (paymentAttemptData.updated_at < existingPaymentAttempt.updated_at ||
         (paymentAttemptData.updated_at === existingPaymentAttempt.updated_at &&
-          existingPaymentAttempt.status === "paid" &&
-          paymentAttemptData.status !== "paid"))
+          ((existingPaymentAttempt.status === "paid" && paymentAttemptData.status !== "paid") ||
+            (existingPaymentAttempt.status === "failed" && paymentAttemptData.status === "pending"))))
     ) {
-      // The user may have been created since the stored update: still link them.
-      if (user && !existingPaymentAttempt.userId) {
+      // The user may have been created since the stored update: still link them,
+      // if this update names the same payer as the stored one.
+      if (
+        user &&
+        !existingPaymentAttempt.userId &&
+        paymentAttemptData.payer.user_id === existingPaymentAttempt.payer.user_id
+      ) {
         await ctx.db.patch(existingPaymentAttempt._id, { userId: user._id });
       }
       return null;
@@ -43,9 +49,11 @@ export const savePaymentAttempt = internalMutation({
     const paymentAttemptRecord = {
       ...paymentAttemptData,
       userId: user?._id, // Link to our users table if user exists
-      // A paid attempt carries no failure details. An explicit undefined removes
-      // the field on patch; a missing key would keep the earlier value.
-      ...(paymentAttemptData.status === "paid" && { failed_at: undefined, failed_reason: undefined }),
+      // Only a paid attempt has a paid date, only a failed one failure details. An
+      // explicit undefined removes the field on patch; a missing key (an update
+      // that omits its own details) keeps the earlier value.
+      ...(paymentAttemptData.status !== "paid" && { paid_at: undefined }),
+      ...(paymentAttemptData.status !== "failed" && { failed_at: undefined, failed_reason: undefined }),
     };
     
     if (existingPaymentAttempt) {
