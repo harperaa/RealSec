@@ -23,8 +23,8 @@ export const paymentAttemptValidators = {
     user_id: v.string(),
   }),
   payment_source: v.object({
-    card_type: v.string(),
-    last4: v.string(),
+    card_type: v.optional(v.string()),
+    last4: v.optional(v.string()),
   }),
   subscription_items: v.array(v.object({
     amount: v.object({
@@ -98,8 +98,8 @@ export function transformWebhookData(data: any) {
       user_id: data.payer.user_id,
     },
     payment_source: {
-      card_type: data.payment_source.card_type,
-      last4: data.payment_source.last4,
+      card_type: data.payment_source.card_type || undefined,
+      last4: data.payment_source.last4 || undefined,
     },
     subscription_items: data.subscription_items.map((item: any) => ({
       amount: {

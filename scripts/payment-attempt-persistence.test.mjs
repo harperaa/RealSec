@@ -91,6 +91,21 @@ test("data that does not match the validator is refused and nothing is stored", 
   assert.deepEqual(await stored(), []);
 });
 
+test("an attempt is stored with whichever card fields the provider sends", async () => {
+  for (const [sent, expected] of [
+    [{}, {}],
+    [{ card_type: null, last4: null }, {}],
+    [{ card_type: "visa" }, { card_type: "visa" }],
+    [{ card_type: "visa", last4: "4242" }, { card_type: "visa", last4: "4242" }],
+  ]) {
+    const { save, stored } = await backend();
+    await save({ ...PAID, payment_source: sent });
+    const [row] = await stored();
+    assert.equal(row.status, "paid");
+    assert.deepEqual(row.payment_source, expected);
+  }
+});
+
 test("a retry that succeeds clears the earlier failure from the row", async () => {
   const { save, stored } = await backend();
   await save(FAILED);
