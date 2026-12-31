@@ -91,8 +91,7 @@ test("data that does not match the validator is refused and nothing is stored", 
   assert.deepEqual(await stored(), []);
 });
 
-const STALE_FAILURE = "known issue: fields absent from an update keep their old value, so a paid row keeps its failure details";
-test("a retry that succeeds clears the earlier failure from the row", { skip: STALE_FAILURE }, async () => {
+test("a retry that succeeds clears the earlier failure from the row", async () => {
   const { save, stored } = await backend();
   await save(FAILED);
   await save(PAID);
