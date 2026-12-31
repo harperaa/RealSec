@@ -216,6 +216,16 @@ test("an ignored older update still links a user created after the newer one, an
   assert.deepEqual(await stored(), [{ ...before, userId: user._id }]);
 });
 
+test("an ignored update naming a different payer links nobody and changes nothing", async () => {
+  const { save, stored } = await backend(); // ada has a users row, bob does not
+  await save({ ...PAID, payer: { ...attempt().payer, email: "bob@example.com", user_id: "user_bob_example_com" } });
+  const before = await stored();
+  assert.equal(before[0].userId, undefined);
+
+  await save(FAILED);
+  assert.deepEqual(await stored(), before);
+});
+
 test("the same paid update delivered twice stores the same row as delivering it once", async () => {
   const { save, stored } = await backend();
   await save(PAID);
