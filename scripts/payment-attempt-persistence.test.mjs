@@ -101,10 +101,11 @@ test("a retry that succeeds clears the earlier failure from the row", async () =
   assert.equal(row.failed_reason, undefined);
 });
 
-const LATE_UPDATE = "known issue: updated_at is not compared, so the last update delivered wins even when it is older";
-test("an older update delivered late does not overwrite a newer one", { skip: LATE_UPDATE }, async () => {
+test("an older update delivered late does not overwrite a newer one", async () => {
   const { save, stored } = await backend();
   await save(PAID);
+  const before = await stored();
   await save();
-  assert.equal((await stored())[0].status, "paid");
+  await save(FAILED);
+  assert.deepEqual(await stored(), before);
 });
