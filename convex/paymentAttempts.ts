@@ -43,9 +43,11 @@ export const savePaymentAttempt = internalMutation({
     const paymentAttemptRecord = {
       ...paymentAttemptData,
       userId: user?._id, // Link to our users table if user exists
-      // A paid attempt carries no failure details. An explicit undefined removes
-      // the field on patch; a missing key would keep the earlier value.
-      ...(paymentAttemptData.status === "paid" && { failed_at: undefined, failed_reason: undefined }),
+      // Only a paid attempt has a paid date, only a failed one failure details. An
+      // explicit undefined removes the field on patch; a missing key (an update
+      // that omits its own details) keeps the earlier value.
+      ...(paymentAttemptData.status !== "paid" && { paid_at: undefined }),
+      ...(paymentAttemptData.status !== "failed" && { failed_at: undefined, failed_reason: undefined }),
     };
     
     if (existingPaymentAttempt) {

@@ -101,6 +101,44 @@ test("a retry that succeeds clears the earlier failure from the row", async () =
   assert.equal(row.failed_reason, undefined);
 });
 
+test("a paid attempt that later fails keeps no paid date", async () => {
+  const { save, stored } = await backend();
+  await save(PAID);
+  await save({ ...FAILED, updated_at: PAID.updated_at + 1 });
+  const [row] = await stored();
+  assert.equal(row.status, "failed");
+  assert.equal(row.paid_at, undefined);
+  assert.equal(row.failed_at, FAILED.failed_at);
+  assert.deepEqual(row.failed_reason, FAILED.failed_reason);
+});
+
+test("a failed attempt that is pending again keeps no failure details", async () => {
+  const { save, stored } = await backend();
+  await save(FAILED);
+  await save({ status: "pending", updated_at: FAILED.updated_at + 1 });
+  const [row] = await stored();
+  assert.equal(row.status, "pending");
+  assert.equal(row.failed_at, undefined);
+  assert.equal(row.failed_reason, undefined);
+});
+
+test("a newer update with the same status that omits its details does not erase them", async () => {
+  const paid = await backend();
+  await paid.save(PAID);
+  await paid.save({ status: "paid", updated_at: PAID.updated_at + 1 });
+  const [paidRow] = await paid.stored();
+  assert.equal(paidRow.updated_at, PAID.updated_at + 1);
+  assert.equal(paidRow.paid_at, PAID.paid_at);
+
+  const failed = await backend();
+  await failed.save(FAILED);
+  await failed.save({ status: "failed", updated_at: FAILED.updated_at + 1 });
+  const [failedRow] = await failed.stored();
+  assert.equal(failedRow.updated_at, FAILED.updated_at + 1);
+  assert.equal(failedRow.failed_at, FAILED.failed_at);
+  assert.deepEqual(failedRow.failed_reason, FAILED.failed_reason);
+});
+
 test("an older update delivered late does not overwrite a newer one", async () => {
   const { save, stored } = await backend();
   await save(PAID);
