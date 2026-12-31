@@ -68,7 +68,7 @@ export const previewCoupon = mutation({
     return {
       ok: true as const,
       code: coupon.code,
-      discountedTotal: roundMoney(total * (1 - coupon.discount)),
+      discountedTotal: roundMoney(total - roundMoney(total * coupon.discount)), // round the discount first, as create does
       discountPercent: Math.round(coupon.discount * 100),
     };
   },

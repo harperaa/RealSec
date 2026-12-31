@@ -190,13 +190,13 @@ test("a coupon code is matched ignoring case and spaces; subtotal, discount and 
   assert.equal((await rows(t, "coupons"))[0].usedCount, 1);
 });
 
-const PREVIEW_ROUNDING = "known issue: preview rounds the total, checkout rounds the discount, so they can differ by one cent";
-test("the previewed total equals the charged total when the discount ends in half a cent", { skip: PREVIEW_ROUNDING }, async () => {
+test("the previewed total equals the charged total when the discount ends in half a cent", async () => {
   const { t, buyer } = await shop();
   await addCoupon(t, "HALF", 0.5);
   await buyer.mutation(api.cart.add, { productId: await addProduct(t, "Bread", 5.49), quantity: 1 });
   const preview = await buyer.mutation(api.orders.previewCoupon, { code: "HALF" });
   const order = await buyer.mutation(api.orders.create, { couponCode: "HALF" });
+  assert.equal(order.total, 2.74);
   assert.equal(preview.discountedTotal, order.total);
 });
 
