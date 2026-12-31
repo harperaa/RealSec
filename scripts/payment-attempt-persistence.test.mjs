@@ -109,3 +109,34 @@ test("an older update delivered late does not overwrite a newer one", async () =
   await save(FAILED);
   assert.deepEqual(await stored(), before);
 });
+
+test("with equal timestamps a paid attempt stays paid, whichever update arrives last", async () => {
+  const updated_at = PAID.updated_at;
+  for (const late of [{ ...FAILED, updated_at }, { status: "pending", updated_at }]) {
+    const { save, stored } = await backend();
+    await save(PAID);
+    const before = await stored();
+    await save(late);
+    assert.deepEqual(await stored(), before, `paid then ${late.status}`);
+    assert.equal(before[0].status, "paid");
+    assert.equal(before[0].failed_at, undefined);
+    assert.equal(before[0].failed_reason, undefined);
+  }
+
+  const { save, stored } = await backend();
+  await save({ ...FAILED, updated_at });
+  await save(PAID);
+  const [row] = await stored();
+  assert.equal(row.status, "paid");
+  assert.equal(row.failed_at, undefined);
+  assert.equal(row.failed_reason, undefined);
+});
+
+test("the same paid update delivered twice stores the same row as delivering it once", async () => {
+  const { save, stored } = await backend();
+  await save(PAID);
+  const once = await stored();
+  assert.equal(once.length, 1);
+  await save(PAID);
+  assert.deepEqual(await stored(), once);
+});

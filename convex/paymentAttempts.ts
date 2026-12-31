@@ -24,8 +24,15 @@ export const savePaymentAttempt = internalMutation({
       .withIndex("byPaymentId", (q) => q.eq("payment_id", paymentAttemptData.payment_id))
       .unique();
     
-    // Webhooks can arrive out of order: ignore an update older than the stored one.
-    if (existingPaymentAttempt && paymentAttemptData.updated_at < existingPaymentAttempt.updated_at) {
+    // Webhooks can arrive out of order: ignore an update older than the stored one,
+    // and one with the same timestamp that would undo a paid status.
+    if (
+      existingPaymentAttempt &&
+      (paymentAttemptData.updated_at < existingPaymentAttempt.updated_at ||
+        (paymentAttemptData.updated_at === existingPaymentAttempt.updated_at &&
+          existingPaymentAttempt.status === "paid" &&
+          paymentAttemptData.status !== "paid"))
+    ) {
       return null;
     }
 
