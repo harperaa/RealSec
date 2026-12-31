@@ -185,6 +185,25 @@ test("with equal timestamps a paid attempt stays paid, whichever update arrives 
   assert.equal(row.failed_reason, undefined);
 });
 
+test("with equal timestamps a failed attempt is not put back to pending, whichever update arrives last", async () => {
+  const pending = { status: "pending", updated_at: FAILED.updated_at };
+
+  const late = await backend();
+  await late.save(FAILED);
+  const before = await late.stored();
+  await late.save(pending);
+  assert.deepEqual(await late.stored(), before, "failed then pending");
+  assert.equal(before[0].status, "failed");
+  assert.deepEqual(before[0].failed_reason, FAILED.failed_reason);
+
+  const inOrder = await backend();
+  await inOrder.save(pending);
+  await inOrder.save(FAILED);
+  const [row] = await inOrder.stored();
+  assert.equal(row.status, "failed");
+  assert.deepEqual(row.failed_reason, FAILED.failed_reason);
+});
+
 test("an ignored older update still links a user created after the newer one, and changes nothing else", async () => {
   const { t, save, stored } = await backend({ withUser: false });
   await save(PAID);

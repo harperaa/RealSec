@@ -25,13 +25,14 @@ export const savePaymentAttempt = internalMutation({
       .unique();
     
     // Webhooks can arrive out of order: ignore an update older than the stored one,
-    // and one with the same timestamp that would undo a paid status.
+    // and one with the same timestamp that would undo a paid status or put a
+    // failed one back to pending.
     if (
       existingPaymentAttempt &&
       (paymentAttemptData.updated_at < existingPaymentAttempt.updated_at ||
         (paymentAttemptData.updated_at === existingPaymentAttempt.updated_at &&
-          existingPaymentAttempt.status === "paid" &&
-          paymentAttemptData.status !== "paid"))
+          ((existingPaymentAttempt.status === "paid" && paymentAttemptData.status !== "paid") ||
+            (existingPaymentAttempt.status === "failed" && paymentAttemptData.status === "pending"))))
     ) {
       // The user may have been created since the stored update: still link them.
       if (user && !existingPaymentAttempt.userId) {
