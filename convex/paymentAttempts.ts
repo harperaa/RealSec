@@ -33,6 +33,10 @@ export const savePaymentAttempt = internalMutation({
           existingPaymentAttempt.status === "paid" &&
           paymentAttemptData.status !== "paid"))
     ) {
+      // The user may have been created since the stored update: still link them.
+      if (user && !existingPaymentAttempt.userId) {
+        await ctx.db.patch(existingPaymentAttempt._id, { userId: user._id });
+      }
       return null;
     }
 

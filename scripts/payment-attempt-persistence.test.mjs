@@ -46,9 +46,9 @@ const FAILED = {
 };
 const PAID = { status: "paid", paid_at: 1764000000300, updated_at: 1764000000300 };
 
-async function backend() {
+async function backend({ withUser = true } = {}) {
   const t = await newBackend({ seed: false });
-  await signIn(t, "ada@example.com");
+  if (withUser) await signIn(t, "ada@example.com");
   return {
     t,
     save: (overrides) =>
@@ -130,6 +130,18 @@ test("with equal timestamps a paid attempt stays paid, whichever update arrives 
   assert.equal(row.status, "paid");
   assert.equal(row.failed_at, undefined);
   assert.equal(row.failed_reason, undefined);
+});
+
+test("an ignored older update still links a user created after the newer one, and changes nothing else", async () => {
+  const { t, save, stored } = await backend({ withUser: false });
+  await save(PAID);
+  const [before] = await stored();
+  assert.equal(before.userId, undefined);
+
+  await signIn(t, "ada@example.com");
+  const user = await t.run((ctx) => ctx.db.query("users").first());
+  await save(FAILED);
+  assert.deepEqual(await stored(), [{ ...before, userId: user._id }]);
 });
 
 test("the same paid update delivered twice stores the same row as delivering it once", async () => {
